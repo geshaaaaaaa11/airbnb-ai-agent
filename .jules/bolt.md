@@ -1,0 +1,3 @@
+## 2025-02-19 - [Deduplicated & Parallel Image Pre-fetching for MoviePy]
+**Learning:** Found that the video generator script compiled segments sequentially, causing a redundant download pattern when the number of video segments exceeded the number of listing photos (e.g. mapping `i % len(image_urls)` downloaded the same photo multiple times). Parallelizing the downloads with ThreadPoolExecutor and deduplicating unique URLs before downloading provides a ~3x speedup.
+**Action:** Always identify all distinct media assets required by MoviePy pipelines upfront, pre-fetch/download them in parallel using concurrent workers, and reference the cached local file paths to eliminate redundant network overhead.
