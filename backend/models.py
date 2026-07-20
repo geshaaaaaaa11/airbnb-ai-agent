@@ -33,11 +33,14 @@ class Listing(Base):
     video_path = Column(String, nullable=True)
     image_urls = Column(Text, nullable=True) # JSON or comma-separated list of scraped image urls
 
-    # New Analytics & Evaluation Columns
+    # Analytics & Evaluation Columns
     profitability_score = Column(Float, nullable=True, default=0.0)
     estimated_revenue = Column(String, nullable=True)
     video_suitability = Column(Float, nullable=True, default=0.0)
     improvement_ideas = Column(Text, nullable=True)
+
+    # Built-In AI Agent Reasoning thought process stored as JSON Text
+    ai_thought_process = Column(Text, nullable=True)
 
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

@@ -48,6 +48,21 @@ def get_db():
     finally:
         db.close()
 
+@app.on_event("startup")
+def startup_event():
+    """Automatically resume the agent on startup if it was saved as running."""
+    db = SessionLocal()
+    try:
+        running_setting = db.query(Setting).filter(Setting.key == "agent_running").first()
+        if running_setting and running_setting.value == "true":
+            orchestrator = AIAgentOrchestrator()
+            orchestrator.start()
+            print("[Startup] AI Agent resumed automatically.")
+    except Exception as e:
+        print(f"[Startup] Error resuming AI Agent: {e}")
+    finally:
+        db.close()
+
 # Endpoints
 
 @app.get("/api/settings")
@@ -71,6 +86,13 @@ def get_listings(db: Session = Depends(get_db)):
     listings = db.query(Listing).order_by(Listing.created_at.desc()).all()
     result = []
     for l in listings:
+        parsed_thought = {}
+        if l.ai_thought_process:
+            try:
+                parsed_thought = json.loads(l.ai_thought_process)
+            except Exception as e:
+                print(f"Error parsing thought process: {e}")
+
         result.append({
             "id": l.id,
             "airbnb_id": l.airbnb_id,
@@ -88,6 +110,7 @@ def get_listings(db: Session = Depends(get_db)):
             "estimated_revenue": l.estimated_revenue or "",
             "video_suitability": l.video_suitability or 0.0,
             "improvement_ideas": l.improvement_ideas or "",
+            "ai_thought_process": parsed_thought,
             "created_at": l.created_at
         })
     return result
@@ -121,7 +144,6 @@ def stop_agent():
 @app.get("/api/agent/status")
 def get_agent_status(db: Session = Depends(get_db)):
     orchestrator = AIAgentOrchestrator()
-    # Check actual status and DB status
     db_running = db.query(Setting).filter(Setting.key == "agent_running").first()
     is_running = (db_running.value == "true") if db_running else False
     return {"running": is_running or orchestrator.running}
@@ -133,7 +155,6 @@ def import_listing_manually(payload: ImportUrlRequest, background_tasks: Backgro
     an Airbnb listing from its URL asynchronously to prevent timeout.
     """
     orchestrator = AIAgentOrchestrator()
-    # Trigger run_one_time_sync in background to avoid client request timeout
     background_tasks.add_task(orchestrator.run_one_time_sync, payload.url)
     return {"status": "success", "message": "Listing import and video generation started in the background."}
 
@@ -154,7 +175,6 @@ def chat_with_agent(payload: ChatRequest, db: Session = Depends(get_db)):
     """
     user_msg = payload.message.lower()
 
-    # Simple semantic router to answer user smartly based on DB queries
     if "привет" in user_msg or "здравствуй" in user_msg or "hello" in user_msg:
         response = "Привет! Я твой персональный ИИ Агент. Чем я могу помочь тебе сегодня? Я могу найти новые апартаменты на Airbnb, сгенерировать вертикальные промо-ролики или отправить питч владельцам!"
     elif "статус" in user_msg or "работаешь" in user_msg:
@@ -186,13 +206,11 @@ app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 # Serve Frontend HTML
 @app.get("/")
 def read_root():
-    # If index.html doesn't exist yet, we will create it next.
     if os.path.exists("frontend/index.html"):
         with open("frontend/index.html", "r", encoding="utf-8") as f:
             return HTMLResponse(content=f.read(), status_code=200)
     return {"message": "Airbnb AI Agent REST API is online. Serve index.html."}
 
-# Additional custom response
 @app.get("/app", response_class=HTMLResponse)
 def serve_app():
     if os.path.exists("frontend/index.html"):

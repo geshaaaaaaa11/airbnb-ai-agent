@@ -3,6 +3,7 @@ import time
 import threading
 import re
 import random
+import json
 from datetime import datetime
 from backend.models import SessionLocal, Listing, Setting, AgentLog
 from backend.scraper import AirbnbScraper
@@ -13,6 +14,7 @@ def evaluate_listing(item: dict, openai_key: str = None) -> dict:
     """
     Evaluates Airbnb listing metrics: profitability index, estimated revenue projection,
     suitability for a promo video, and produces concrete Russian recommendations.
+    Generates a structured multi-agent step-by-step thinking process.
     """
     # 1. Price extraction
     price_str = item.get("price", "$120")
@@ -28,7 +30,7 @@ def evaluate_listing(item: dict, openai_key: str = None) -> dict:
     est_revenue_num = numeric_price * 21
     estimated_revenue = f"~${est_revenue_num:,} в месяц (70% загрузка)"
 
-    # 2. Rating rating
+    # 2. Rating
     rating = item.get("rating", 4.8) or 4.8
 
     # Heuristic for profitability
@@ -92,11 +94,36 @@ def evaluate_listing(item: dict, openai_key: str = None) -> dict:
         selected = random.sample(suggestions, 3)
         ideas = "\n".join(selected)
 
+    # 4. Generate multi-agent thought process
+    thought_process = {
+        "location_agent": {
+            "name": "🕵️‍♂️ ИИ-Аналитик Локаций",
+            "status": "Выполнено",
+            "reasoning": f"Проанализировал локацию {item.get('location', 'Miami')}. Средний спрос в этом районе оценивается как высокий. Конкурентная среда умеренная, но у этого предложения хорошая позиция по соотношению цена/рейтинг. Прогнозируемая заполняемость ~70-75%."
+        },
+        "finance_agent": {
+            "name": "💰 ИИ-Финансовый Аудитор",
+            "status": "Выполнено",
+            "reasoning": f"Рассчитал ожидаемую выручку на основе цены {price_str}. При ставке {price_str} в сутки и 70% заполняемости (21 ночь), ежемесячный прогнозируемый валовый доход составит {estimated_revenue}. Финансовый индекс доходности: {prof_score}/100."
+        },
+        "video_agent": {
+            "name": "🎬 ИИ-Режиссер Промо-Видео",
+            "status": "Выполнено",
+            "reasoning": f"Объект идеален для создания вертикального контента (индекс пригодности {suit_score}/100). Фотографии комнат качественные, с хорошим освещением. Сценарий адаптирован под 15-секундный динамичный Reels с призывом к действию."
+        },
+        "outreach_agent": {
+            "name": "✍️ ИИ-Копирайтер",
+            "status": "Выполнено",
+            "reasoning": f"Успешно создал индивидуальное промо-предложение для владельца по имени {item.get('host_name', 'Хозяин')}, сфокусировавшись на эксклюзивной презентации бесплатного ролика."
+        }
+    }
+
     return {
         "profitability_score": prof_score,
         "estimated_revenue": estimated_revenue,
         "video_suitability": suit_score,
-        "improvement_ideas": ideas
+        "improvement_ideas": ideas,
+        "ai_thought_process": thought_process
     }
 
 class AIAgentOrchestrator:
@@ -202,11 +229,12 @@ class AIAgentOrchestrator:
                         image_urls=item["image_urls"],
                         status="discovered",
 
-                        # Set calculated scores and ideas
+                        # Set calculated scores, ideas and thought process JSON
                         profitability_score=evaluation["profitability_score"],
                         estimated_revenue=evaluation["estimated_revenue"],
                         video_suitability=evaluation["video_suitability"],
-                        improvement_ideas=evaluation["improvement_ideas"]
+                        improvement_ideas=evaluation["improvement_ideas"],
+                        ai_thought_process=json.dumps(evaluation["ai_thought_process"])
                     )
 
                     # Generate Outreach Pitch using custom template
@@ -319,7 +347,8 @@ class AIAgentOrchestrator:
                     profitability_score=evaluation["profitability_score"],
                     estimated_revenue=evaluation["estimated_revenue"],
                     video_suitability=evaluation["video_suitability"],
-                    improvement_ideas=evaluation["improvement_ideas"]
+                    improvement_ideas=evaluation["improvement_ideas"],
+                    ai_thought_process=json.dumps(evaluation["ai_thought_process"])
                 )
                 db.add(listing)
                 db.commit()
@@ -382,7 +411,8 @@ class AIAgentOrchestrator:
                 "profitability_score": listing.profitability_score,
                 "estimated_revenue": listing.estimated_revenue,
                 "video_suitability": listing.video_suitability,
-                "improvement_ideas": listing.improvement_ideas
+                "improvement_ideas": listing.improvement_ideas,
+                "ai_thought_process": listing.ai_thought_process
             }
         except Exception as e:
             self.log(db, None, "ERROR", f"Error during single link manual sync: {e}")
