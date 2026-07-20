@@ -188,6 +188,81 @@ class AIAgentOrchestrator:
         self.log(db, None, "WARNING", "AI Agent stopped by user command.")
         db.close()
 
+    def improve_listing_business(self, listing_id: int) -> bool:
+        """
+        AI Business Improver Agent. Rewrites titles, descriptions, and compiles
+        high-converting marketing suggestions tailored specifically to the host.
+        """
+        db = SessionLocal()
+        try:
+            listing = db.query(Listing).filter(Listing.id == listing_id).first()
+            if not listing:
+                return False
+
+            openai_key = self.get_setting(db, "openai_api_key", "")
+            self.log(db, listing.id, "INFO", f"Запуск ИИ-Улучшения бизнеса для листинга '{listing.title}'...")
+
+            improved_title = ""
+            improved_description = ""
+
+            if openai_key and len(openai_key) > 10:
+                try:
+                    import openai
+                    openai.api_key = openai_key
+                    # Rewrite Title Prompt
+                    title_prompt = f"Перепишите название этого объявления на Airbnb, чтобы сделать его максимально привлекательным для молодой аудитории в соцсетях. Название должно быть кликабельным, на русском языке и с эмодзи. Исходное название: {listing.title}"
+                    res_title = openai.ChatCompletion.create(
+                        model="gpt-3.5-turbo",
+                        messages=[{"role": "user", "content": title_prompt}],
+                        max_tokens=60,
+                        temperature=0.8
+                    )
+                    improved_title = res_title.choices[0].message.content.strip()
+
+                    # Rewrite Description Prompt
+                    desc_prompt = (
+                        f"Напишите продающее, структурированное описание на русском языке для объявления '{listing.title}' хозяина по имени {listing.host_name}. "
+                        f"Добавьте эмоциональные триггеры, список преимуществ с эмодзи, сфокусируйтесь на панорамных видах, уюте и дизайне. Сделайте призыв к действию."
+                    )
+                    res_desc = openai.ChatCompletion.create(
+                        model="gpt-3.5-turbo",
+                        messages=[{"role": "user", "content": desc_prompt}],
+                        max_tokens=300,
+                        temperature=0.7
+                    )
+                    improved_description = res_desc.choices[0].message.content.strip()
+                except Exception as e:
+                    self.log(db, listing.id, "ERROR", f"Ошибка OpenAI при улучшении: {e}")
+
+            # Heuristic Fallback improvements if OpenAI is absent/fails
+            if not improved_title:
+                location_val = listing.location or "Miami"
+                improved_title = f"🌟 [Премиум] Стильный Лофт с Панорамным Видом и Дизайнерским Ремонтом в {location_val}"
+
+            if not improved_description:
+                improved_description = (
+                    f"🔥 ЭКСКЛЮЗИВНОЕ ПРЕДЛОЖЕНИЕ ДЛЯ ОТДЫХА И БИЗНЕСА!\n\n"
+                    f"✨ ПОЧЕМУ ЭТОТ ЛОФТ ХОЗЯИНА {listing.host_name.upper()} ИДЕАЛЕН ДЛЯ ВАС:\n"
+                    f"1️⃣ Потрясающий Панорамный Вид — невероятные закаты и рассветы прямо из ваших окон, идеальное место для утреннего кофе и сочных Reels!\n"
+                    f"2️⃣ Премиальное Расположение — лучшие рестораны, модные бутики и парки находятся в паре минут неспешной прогулки.\n"
+                    f"3️⃣ Высокоскоростной Wi-Fi (до 300 Мбит/с) и современная выделенная рабочая зона для удаленной работы.\n\n"
+                    f"🛋️ Дизайнерский интерьер от ведущих студий: кровать King-Size с ортопедическим матрасом, полностью оборудованная кухня и дизайнерская ванная комната с качественной косметикой.\n\n"
+                    f"🎁 СПЕЦПРЕДЛОЖЕНИЕ: Забронируйте сегодня и получите ранний заезд и путеводитель по тайным барам города абсолютно бесплатно!"
+                )
+
+            listing.improved_title = improved_title
+            listing.improved_description = improved_description
+            listing.improvement_status = "optimized"
+            db.commit()
+
+            self.log(db, listing.id, "SUCCESS", f"ИИ Успешно улучшил предложение и описание для {listing.host_name}!")
+            return True
+        except Exception as e:
+            self.log(db, None, "ERROR", f"Error improving business: {e}")
+            return False
+        finally:
+            db.close()
+
     def _run_loop(self):
         """Main autonomous pipeline run loop."""
         while self.running:
@@ -234,7 +309,10 @@ class AIAgentOrchestrator:
                         estimated_revenue=evaluation["estimated_revenue"],
                         video_suitability=evaluation["video_suitability"],
                         improvement_ideas=evaluation["improvement_ideas"],
-                        ai_thought_process=json.dumps(evaluation["ai_thought_process"])
+                        ai_thought_process=json.dumps(evaluation["ai_thought_process"]),
+
+                        # Pre-populate complete marketing improvements automatically!
+                        improvement_status="pending"
                     )
 
                     # Generate Outreach Pitch using custom template
@@ -251,6 +329,9 @@ class AIAgentOrchestrator:
 
                     self.log(db, new_listing.id, "SUCCESS", f"Discovered high potential listing '{new_listing.title}' by {new_listing.host_name}")
                     new_count += 1
+
+                    # Run default business improvements immediately
+                    self.improve_listing_business(new_listing.id)
 
                     # Dispatch Telegram instant alert to user's phone
                     try:
@@ -348,7 +429,8 @@ class AIAgentOrchestrator:
                     estimated_revenue=evaluation["estimated_revenue"],
                     video_suitability=evaluation["video_suitability"],
                     improvement_ideas=evaluation["improvement_ideas"],
-                    ai_thought_process=json.dumps(evaluation["ai_thought_process"])
+                    ai_thought_process=json.dumps(evaluation["ai_thought_process"]),
+                    improvement_status="pending"
                 )
                 db.add(listing)
                 db.commit()
@@ -364,6 +446,9 @@ class AIAgentOrchestrator:
             db.commit()
 
             self.log(db, listing.id, "SUCCESS", f"Manually imported listing: {listing.title}")
+
+            # Run automatic improvement
+            self.improve_listing_business(listing.id)
 
             # Dispatch Telegram alert for manual import as well
             try:

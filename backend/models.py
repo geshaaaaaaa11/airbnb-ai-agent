@@ -42,6 +42,11 @@ class Listing(Base):
     # Built-In AI Agent Reasoning thought process stored as JSON Text
     ai_thought_process = Column(Text, nullable=True)
 
+    # Business Automation Optimization Columns
+    improved_title = Column(String, nullable=True)
+    improved_description = Column(Text, nullable=True)
+    improvement_status = Column(String, default="pending") # pending, optimized
+
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
