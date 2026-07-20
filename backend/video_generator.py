@@ -4,6 +4,7 @@ import requests
 import random
 import time
 from typing import List
+from concurrent.futures import ThreadPoolExecutor
 from gtts import gTTS
 from moviepy import (
     ImageClip,
@@ -220,13 +221,39 @@ class VideoGenerator:
         clips = []
         speech_clips = []
 
+        # BOLT OPTIMIZATION: Deduplicate and download unique image URLs concurrently
+        # to prevent redundant network requests and maximize download performance.
+        unique_urls_with_index = []
+        seen_urls = set()
+        for i, segment in enumerate(script):
+            img_url = image_urls[i % len(image_urls)]
+            if img_url not in seen_urls:
+                seen_urls.add(img_url)
+                unique_urls_with_index.append((img_url, i))
+
+        url_to_local_path = {}
+
+        def _download_worker(url_and_idx):
+            url, idx = url_and_idx
+            local_path = self.download_image(url, idx)
+            return url, local_path
+
+        # Download unique images concurrently in parallel threads
+        if unique_urls_with_index:
+            max_workers = min(len(unique_urls_with_index), 8)
+            with ThreadPoolExecutor(max_workers=max_workers) as executor:
+                results = executor.map(_download_worker, unique_urls_with_index)
+                for url, local_path in results:
+                    url_to_local_path[url] = local_path
+
         try:
             # Clean up/download files
             for i, segment in enumerate(script):
                 img_url = image_urls[i % len(image_urls)]
-                local_img = self.download_image(img_url, i)
+                local_img = url_to_local_path.get(img_url, "")
+
                 if not local_img:
-                    # Let's create a solid color background image
+                    # Let's create a solid color background image if download failed or path not found
                     local_img = f"uploads/images/solid_{i}.png"
                     img = Image.new("RGB", (1080, 1920), color=(18, 18, 18))
                     img.save(local_img)
