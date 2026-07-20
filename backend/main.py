@@ -84,6 +84,10 @@ def get_listings(db: Session = Depends(get_db)):
             "video_path": l.video_path,
             "outreach_message": l.outreach_message,
             "image_urls": l.image_urls.split(",") if l.image_urls else [],
+            "profitability_score": l.profitability_score or 0.0,
+            "estimated_revenue": l.estimated_revenue or "",
+            "video_suitability": l.video_suitability or 0.0,
+            "improvement_ideas": l.improvement_ideas or "",
             "created_at": l.created_at
         })
     return result

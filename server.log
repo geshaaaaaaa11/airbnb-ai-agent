@@ -1,9 +1,7 @@
-INFO:     Started server process [146733]
+INFO:     Started server process [274997]
 INFO:     Waiting for application startup.
 INFO:     Application startup complete.
-ERROR:    [Errno 98] error while attempting to bind on address ('0.0.0.0', 8000): [errno 98] address already in use
-INFO:     Waiting for application shutdown.
-INFO:     Application shutdown complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
 =================================================================
       🚀 СЕРВЕР AIRBNB PROMO ИИ АГЕНТА ЗАПУЩЕН! 🚀
 =================================================================
@@ -24,3 +22,14 @@ INFO:     Application shutdown complete.
 =================================================================
 Запускаем веб-сервер на всех сетевых интерфейсах...
 Для остановки нажмите Ctrl + C
+
+INFO:     127.0.0.1:56618 - "GET /app HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56618 - "GET /api/agent/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56634 - "GET /api/listings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56622 - "GET /api/settings HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56622 - "GET /uploads/videos/promo_12345_1784565870.mp4 HTTP/1.1" 206 Partial Content
+INFO:     127.0.0.1:56622 - "GET /api/agent/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56622 - "POST /api/chat HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56622 - "GET /api/logs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56622 - "GET /api/agent/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56622 - "GET /api/listings HTTP/1.1" 200 OK

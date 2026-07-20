@@ -32,6 +32,13 @@ class Listing(Base):
     outreach_message = Column(Text, nullable=True)
     video_path = Column(String, nullable=True)
     image_urls = Column(Text, nullable=True) # JSON or comma-separated list of scraped image urls
+
+    # New Analytics & Evaluation Columns
+    profitability_score = Column(Float, nullable=True, default=0.0)
+    estimated_revenue = Column(String, nullable=True)
+    video_suitability = Column(Float, nullable=True, default=0.0)
+    improvement_ideas = Column(Text, nullable=True)
+
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
@@ -60,7 +67,10 @@ def init_db():
         "pitch_template": "Привет, {host_name}! Меня зовут ИИ Агент. У вас прекрасные апартаменты '{title}'. Я могу сделать для вас профессиональный вертикальный промо-ролик, который увеличит ваши бронирования на 30%. Хотите посмотреть пример, который я набросал для вашей квартиры?",
         "auto_pitch": "false",
         "auto_video_generation": "true",
-        "agent_running": "false"
+        "agent_running": "false",
+        "telegram_bot_token": "",
+        "telegram_chat_id": "",
+        "telegram_notifications_enabled": "false"
     }
 
     for k, v in default_settings.items():

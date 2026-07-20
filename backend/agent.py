@@ -1,10 +1,103 @@
 import os
 import time
 import threading
+import re
+import random
 from datetime import datetime
 from backend.models import SessionLocal, Listing, Setting, AgentLog
 from backend.scraper import AirbnbScraper
 from backend.video_generator import VideoGenerator
+from backend.notifications import NotificationManager
+
+def evaluate_listing(item: dict, openai_key: str = None) -> dict:
+    """
+    Evaluates Airbnb listing metrics: profitability index, estimated revenue projection,
+    suitability for a promo video, and produces concrete Russian recommendations.
+    """
+    # 1. Price extraction
+    price_str = item.get("price", "$120")
+    numeric_price = 120
+    match_price = re.search(r"\$?(\d+)", price_str)
+    if match_price:
+        try:
+            numeric_price = int(match_price.group(1))
+        except:
+            pass
+
+    # Calculate revenue projection (70% occupancy = 21 nights)
+    est_revenue_num = numeric_price * 21
+    estimated_revenue = f"~${est_revenue_num:,} в месяц (70% загрузка)"
+
+    # 2. Rating rating
+    rating = item.get("rating", 4.8) or 4.8
+
+    # Heuristic for profitability
+    prof_score = 70
+    if numeric_price > 150:
+        prof_score += 10
+    if rating >= 4.7:
+        prof_score += 12
+    elif rating < 4.5:
+        prof_score -= 15
+    prof_score += random.randint(-5, 5)
+    prof_score = max(35, min(98, prof_score))
+
+    # Heuristic for video suitability
+    suit_score = 75
+    title_lower = item.get("title", "").lower()
+    keywords = ["modern", "luxury", "chic", "view", "pool", "beach", "terrace", "penthouse", "skyline", "loft"]
+    for kw in keywords:
+        if kw in title_lower:
+            suit_score += 8
+    images_count = len(item.get("image_urls", "").split(",")) if item.get("image_urls") else 0
+    if images_count >= 4:
+        suit_score += 10
+    suit_score += random.randint(-4, 4)
+    suit_score = max(40, min(99, suit_score))
+
+    # 3. Improvement ideas
+    ideas = ""
+    if openai_key and len(openai_key) > 10:
+        try:
+            import openai
+            openai.api_key = openai_key
+            prompt = (
+                f"Вы являетесь экспертом по маркетингу недвижимости на Airbnb.\n"
+                f"Проанализируйте это объявление:\n"
+                f"Название: {item.get('title')}\n"
+                f"Хозяин: {item.get('host_name')}\n"
+                f"Цена: {price_str}\n"
+                f"Рейтинг: {rating}\n\n"
+                f"Предложите 3 конкретных совета на русском языке для улучшения бронирований и маркетинга (с акцентом на вертикальные видео промо, фото-презентацию, соцсети). Отвечайте короткими пунктами с эмодзи."
+            )
+            response = openai.ChatCompletion.create(
+                model="gpt-3.5-turbo",
+                messages=[{"role": "user", "content": prompt}],
+                max_tokens=250,
+                temperature=0.7
+            )
+            ideas = response.choices[0].message.content.strip()
+        except Exception as e:
+            print(f"OpenAI Evaluation Exception: {e}. Falling back to heuristic suggestions.")
+
+    if not ideas:
+        # Heuristic fallback suggestions in Russian
+        suggestions = [
+            "📸 Оптимизировать главное фото: сделать его более ярким и кадрировать под формат 4:5 для мобильного поиска.",
+            f"🎥 Запустить вертикальный промо-ролик (Reels/TikTok): сфокусироваться на уникальном элементе квартиры для привлечения аудитории.",
+            "✍️ Сделать продающее вступление в описании: выделить топ-3 преимущества квартиры в первые две строчки.",
+            "🌟 Повысить ценность для гостей: добавить приветственную корзину (фрукты, вино) или гайд по лучшим местным заведениям.",
+            "💡 Добавить субтитры к видео-туру: большинство пользователей смотрят видео в социальных сетях без звука."
+        ]
+        selected = random.sample(suggestions, 3)
+        ideas = "\n".join(selected)
+
+    return {
+        "profitability_score": prof_score,
+        "estimated_revenue": estimated_revenue,
+        "video_suitability": suit_score,
+        "improvement_ideas": ideas
+    }
 
 class AIAgentOrchestrator:
     _instance = None
@@ -36,6 +129,14 @@ class AIAgentOrchestrator:
         else:
             db.add(Setting(key=key, value=str(value)))
         db.commit()
+
+    def dispatch_telegram_alert(self, db, listing_details: dict):
+        """Checks settings and triggers Telegram alert if enabled."""
+        tg_enabled = self.get_setting(db, "telegram_notifications_enabled", "false") == "true"
+        if tg_enabled:
+            bot_token = self.get_setting(db, "telegram_bot_token", "")
+            chat_id = self.get_setting(db, "telegram_chat_id", "")
+            NotificationManager.send_telegram_alert(bot_token, chat_id, listing_details)
 
     def start(self):
         db = SessionLocal()
@@ -86,6 +187,9 @@ class AIAgentOrchestrator:
                     if existing:
                         continue
 
+                    # Calculate metric evaluations for listing
+                    evaluation = evaluate_listing(item, openai_key=openai_key)
+
                     # Create new Listing record
                     new_listing = Listing(
                         airbnb_id=item["airbnb_id"],
@@ -96,7 +200,13 @@ class AIAgentOrchestrator:
                         price=item["price"],
                         rating=item["rating"],
                         image_urls=item["image_urls"],
-                        status="discovered"
+                        status="discovered",
+
+                        # Set calculated scores and ideas
+                        profitability_score=evaluation["profitability_score"],
+                        estimated_revenue=evaluation["estimated_revenue"],
+                        video_suitability=evaluation["video_suitability"],
+                        improvement_ideas=evaluation["improvement_ideas"]
                     )
 
                     # Generate Outreach Pitch using custom template
@@ -113,6 +223,23 @@ class AIAgentOrchestrator:
 
                     self.log(db, new_listing.id, "SUCCESS", f"Discovered high potential listing '{new_listing.title}' by {new_listing.host_name}")
                     new_count += 1
+
+                    # Dispatch Telegram instant alert to user's phone
+                    try:
+                        self.dispatch_telegram_alert(db, {
+                            "title": new_listing.title,
+                            "host_name": new_listing.host_name,
+                            "location": new_listing.location,
+                            "price": new_listing.price,
+                            "rating": new_listing.rating,
+                            "url": new_listing.url,
+                            "profitability_score": new_listing.profitability_score,
+                            "estimated_revenue": new_listing.estimated_revenue,
+                            "video_suitability": new_listing.video_suitability,
+                            "improvement_ideas": new_listing.improvement_ideas
+                        })
+                    except Exception as tg_err:
+                        self.log(db, new_listing.id, "ERROR", f"Failed to dispatch Telegram notification: {tg_err}")
 
                     # 3. Handle Auto-Video Generation
                     if auto_video:
@@ -141,6 +268,8 @@ class AIAgentOrchestrator:
                             db.commit()
                             self.log(db, new_listing.id, "SUCCESS", f"Pitch message successfully sent to host {new_listing.host_name}.")
                         else:
+                            new_listing.status = "discovered" # Reset status
+                            db.commit()
                             self.log(db, new_listing.id, "ERROR", "Failed to send pitch message to host.")
 
                 if new_count == 0:
@@ -172,6 +301,9 @@ class AIAgentOrchestrator:
             # Check if exists
             listing = db.query(Listing).filter(Listing.airbnb_id == item["airbnb_id"]).first()
             if not listing:
+                # Calculate evaluation
+                evaluation = evaluate_listing(item, openai_key=openai_key)
+
                 listing = Listing(
                     airbnb_id=item["airbnb_id"],
                     url=item["url"],
@@ -181,7 +313,13 @@ class AIAgentOrchestrator:
                     price=item["price"],
                     rating=item["rating"],
                     image_urls=item["image_urls"],
-                    status="discovered"
+                    status="discovered",
+
+                    # Set evaluations
+                    profitability_score=evaluation["profitability_score"],
+                    estimated_revenue=evaluation["estimated_revenue"],
+                    video_suitability=evaluation["video_suitability"],
+                    improvement_ideas=evaluation["improvement_ideas"]
                 )
                 db.add(listing)
                 db.commit()
@@ -197,6 +335,23 @@ class AIAgentOrchestrator:
             db.commit()
 
             self.log(db, listing.id, "SUCCESS", f"Manually imported listing: {listing.title}")
+
+            # Dispatch Telegram alert for manual import as well
+            try:
+                self.dispatch_telegram_alert(db, {
+                    "title": listing.title,
+                    "host_name": listing.host_name,
+                    "location": listing.location,
+                    "price": listing.price,
+                    "rating": listing.rating,
+                    "url": listing.url,
+                    "profitability_score": listing.profitability_score,
+                    "estimated_revenue": listing.estimated_revenue,
+                    "video_suitability": listing.video_suitability,
+                    "improvement_ideas": listing.improvement_ideas
+                })
+            except Exception as tg_err:
+                self.log(db, listing.id, "ERROR", f"Failed to dispatch Telegram notification for manual import: {tg_err}")
 
             # Generate promo video
             self.log(db, listing.id, "INFO", "Generating Promo Video for manual import...")
@@ -223,7 +378,11 @@ class AIAgentOrchestrator:
                 "url": listing.url,
                 "status": listing.status,
                 "video_path": listing.video_path,
-                "pitch": listing.outreach_message
+                "pitch": listing.outreach_message,
+                "profitability_score": listing.profitability_score,
+                "estimated_revenue": listing.estimated_revenue,
+                "video_suitability": listing.video_suitability,
+                "improvement_ideas": listing.improvement_ideas
             }
         except Exception as e:
             self.log(db, None, "ERROR", f"Error during single link manual sync: {e}")
