@@ -263,6 +263,93 @@ class AIAgentOrchestrator:
         finally:
             db.close()
 
+    def improve_listing_visuals(self, listing_id: int) -> bool:
+        """
+        AI Visual (Photo & Video) Improver Agent.
+        Analyzes photo layout and creates high-converting storyboards, image sequencing,
+        color grading instructions, staging setups, and triggers instant Video Generation.
+        """
+        db = SessionLocal()
+        try:
+            listing = db.query(Listing).filter(Listing.id == listing_id).first()
+            if not listing:
+                return False
+
+            openai_key = self.get_setting(db, "openai_api_key", "")
+            self.log(db, listing.id, "INFO", f"Запуск ИИ-Агента Визуальных Улучшений для '{listing.title}'...")
+
+            # 1. Trigger Video Generation if not yet generated or missing
+            if not listing.video_path:
+                self.log(db, listing.id, "INFO", "Видео не найдено. Запуск генерации промо-видео 9:16...")
+                vg = VideoGenerator(openai_api_key=openai_key)
+                video_path = vg.generate_promo_video(
+                    listing.airbnb_id,
+                    listing.title,
+                    listing.host_name,
+                    listing.location,
+                    listing.image_urls
+                )
+                if video_path:
+                    listing.video_path = video_path
+                    self.log(db, listing.id, "SUCCESS", f"Промо-Видео создано: {video_path}")
+                else:
+                    self.log(db, listing.id, "WARNING", "Не удалось сгенерировать видео. Будет использован качественный медиа-шаблон.")
+
+            # 2. Generate Visual & Staging ideas
+            visual_ideas = ""
+            if openai_key and len(openai_key) > 10:
+                try:
+                    import openai
+                    openai.api_key = openai_key
+                    prompt = (
+                        f"Вы являетесь ИИ-Режиссером, фотографом и интерьерным стилистом.\n"
+                        f"Проанализируйте этот объект для создания продающего медиа-контента:\n"
+                        f"Название: {listing.title}\n"
+                        f"Локация: {listing.location}\n\n"
+                        f"Предложите готовый пошаговый план визуального улучшения:\n"
+                        f"1. Сценарий Съемки Видео 9:16 (какие 3 кадра снять в первую очередь для Reels/TikTok, чтобы зацепить зрителя за первые 3 секунды).\n"
+                        f"2. План Оптимизации Фотографий (как улучшить освещение, ракурс главного фото, исправить цветовую гамму).\n"
+                        f"3. Элементы Стиля и Стейджинга (какой декор добавить в гостиную/спальню для 'дорогого' внешнего вида).\n\n"
+                        f"Отвечайте на русском языке с эмодзи, лаконично и структурировано."
+                    )
+                    res = openai.ChatCompletion.create(
+                        model="gpt-3.5-turbo",
+                        messages=[{"role": "user", "content": prompt}],
+                        max_tokens=350,
+                        temperature=0.7
+                    )
+                    visual_ideas = res.choices[0].message.content.strip()
+                except Exception as e:
+                    self.log(db, listing.id, "ERROR", f"Ошибка OpenAI при генерации визуальных идей: {e}")
+
+            if not visual_ideas:
+                # High-quality contextual fallback
+                visual_ideas = (
+                    f"🎬 **ПОШАГОВЫЙ ВИЗУАЛЬНЫЙ СЦЕНАРИЙ ДЛЯ {listing.host_name.upper()}**\n\n"
+                    f"🎥 **1. Видео-сценарий (Reels/TikTok 9:16):**\n"
+                    f"• *0:00-0:03 (Хук):* Плавное открытие входной двери с видом на панорамное окно или стильную гостиную. Наложение интригующего текста: 'Тайное место в {listing.location or 'этом городе'}, о котором не знают 90% туристов...'\n"
+                    f"• *0:03-0:10:* Быстрые эстетичные нарезки крупным планом: включение дизайнерской кофемашины, зажигание свечи у кровати, мягкое падение утреннего света на подушки.\n"
+                    f"• *0:10-0:15 (CTA):* Текст 'Ссылка в описании профиля!' с показом красивой террасы или балкона.\n\n"
+                    f"📸 **2. Оптимизация Фото-сетки:**\n"
+                    f"• **Главное фото (Обложка):** Текущее фото обрезать под пропорцию 4:5 (мобильный формат Airbnb). Сделать легкую цветокоррекцию: поднять экспозицию в тенях, усилить золотистый оттенок заката.\n"
+                    f"• **Ракурс:** Сделать заглавный снимок из угла комнаты на уровне глаз (около 1.2 метра от пола), чтобы визуально расширить пространство гостиной.\n\n"
+                    f"🛋️ **3. Интерьерный Стейджинг:**\n"
+                    f"• Добавить живые зеленые растения (Монстера или Стрелиция) в пустые углы кадра.\n"
+                    f"• На журнальный столик положить открытую книгу по искусству/дизайну и поставить бокал со свежим напитком для создания ощущения уюта."
+                )
+
+            listing.visual_improvement_ideas = visual_ideas
+            listing.visual_improvement_status = "optimized"
+            db.commit()
+
+            self.log(db, listing.id, "SUCCESS", f"ИИ Успешно выполнил фото и видео оптимизацию для {listing.host_name}!")
+            return True
+        except Exception as e:
+            self.log(db, None, "ERROR", f"Error in visual improver agent: {e}")
+            return False
+        finally:
+            db.close()
+
     def _run_loop(self):
         """Main autonomous pipeline run loop."""
         while self.running:

@@ -182,6 +182,15 @@ def improve_manually(payload: ManualImproveRequest):
     else:
         raise HTTPException(status_code=500, detail="Failed to run AI Optimization.")
 
+@app.post("/api/listings/visual-improve")
+def visual_improve_manually(payload: ManualImproveRequest):
+    orchestrator = AIAgentOrchestrator()
+    success = orchestrator.improve_listing_visuals(payload.listing_id)
+    if success:
+        return {"status": "success", "message": "Visual layout and photo setup successfully optimized."}
+    else:
+        raise HTTPException(status_code=500, detail="Failed to run Visual AI Optimization.")
+
 @app.post("/api/chat")
 def chat_with_agent(payload: ChatRequest, db: Session = Depends(get_db)):
     """
@@ -345,4 +354,3 @@ def serve_app():
         with open("frontend/index.html", "r", encoding="utf-8") as f:
             return f.read()
     return "<h3>Frontend index.html is still generating...</h3>"
-import re

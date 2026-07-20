@@ -9,15 +9,15 @@
     <!-- FontAwesome for beautiful modern icons -->
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <style>
-        /* Custom smooth scrolls and mobile optimized styles */
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-            background-color: #0f172a;
+            background-color: #0b0f19;
             color: #f1f5f9;
+            -webkit-tap-highlight-color: transparent;
         }
         .active-tab {
-            color: #f43f5e; /* Airbnb Rose Gold/pink-red color */
-            border-bottom: 3px solid #f43f5e;
+            color: #f43f5e;
+            border-bottom: 2px solid #f43f5e;
         }
         .no-scrollbar::-webkit-scrollbar {
             display: none;
@@ -26,110 +26,120 @@
             -ms-overflow-style: none;
             scrollbar-width: none;
         }
+        .collapsible-content {
+            transition: max-height 0.3s ease-out;
+        }
     </style>
 </head>
-<body class="flex flex-col min-h-screen font-sans">
+<body class="flex flex-col min-h-screen">
 
-    <!-- Header / Navigation Bar -->
-    <header class="bg-slate-900 border-b border-slate-800 py-3 px-4 sticky top-0 z-50 flex justify-between items-center">
-        <div class="flex items-center space-x-2">
-            <i class="fa-brands fa-airbnb text-3xl text-rose-500"></i>
+    <!-- Header / Top Bar -->
+    <header class="bg-slate-950 border-b border-slate-900 py-3.5 px-4 sticky top-0 z-50 flex justify-between items-center">
+        <div class="flex items-center space-x-2.5">
+            <div class="w-8 h-8 rounded-xl bg-rose-500 flex items-center justify-center shadow-lg shadow-rose-500/20 animate-pulse">
+                <i class="fa-brands fa-airbnb text-white text-lg"></i>
+            </div>
             <div>
-                <h1 class="text-lg font-bold tracking-tight text-white">Airbnb Promo</h1>
-                <p class="text-xs text-slate-400">Персональный ИИ Агент</p>
+                <h1 class="text-sm font-black tracking-tight text-white uppercase">Airbnb ИИ-Агент</h1>
+                <p class="text-[9px] text-rose-400 font-bold tracking-wider">ПРОФЕССИОНАЛЬНАЯ ОПТИМИЗАЦИЯ</p>
             </div>
         </div>
-        <!-- Quick Status Indicator -->
-        <div class="flex items-center space-x-2 bg-slate-800 rounded-full px-3 py-1.5 border border-slate-700">
-            <span class="relative flex h-2.5 w-2.5">
+
+        <!-- Status Pill -->
+        <div class="flex items-center space-x-1.5 bg-slate-900 rounded-full px-2.5 py-1 border border-slate-800">
+            <span class="relative flex h-2 w-2">
                 <span id="status-pulse" class="animate-ping absolute inline-flex h-full w-full rounded-full opacity-75"></span>
-                <span id="status-dot" class="relative inline-flex rounded-full h-2.5 w-2.5"></span>
+                <span id="status-dot" class="relative inline-flex rounded-full h-2 w-2"></span>
             </span>
-            <span id="status-text" class="text-xs font-semibold text-slate-300">Статус</span>
+            <span id="status-text" class="text-[9px] font-bold text-slate-300">Поиск...</span>
         </div>
     </header>
 
-    <!-- Main Content Area -->
-    <main class="flex-grow p-4 pb-20 max-w-md mx-auto w-full">
+    <!-- Main Scrollable Area -->
+    <main class="flex-grow p-4 pb-24 max-w-md mx-auto w-full space-y-4 overflow-x-hidden">
 
-        <!-- 1. Dashboard Tab -->
+        <!-- 1. Dashboard / Home Tab -->
         <section id="tab-dashboard" class="space-y-4">
-            <!-- Hero control banner -->
-            <div class="bg-gradient-to-br from-rose-600 to-pink-700 rounded-2xl p-5 shadow-xl text-white">
-                <h2 class="text-xl font-bold mb-1">Автономный Агент</h2>
-                <p class="text-xs opacity-90 mb-4">Автоматически находит апартаменты на Airbnb, оценивает их доходность, генерирует вертикальные промо-ролики с озвучкой и отправляет хозяевам.</p>
-                <div class="flex space-x-3">
-                    <button onclick="toggleAgent(true)" id="btn-start-agent" class="flex-1 bg-white text-rose-600 hover:bg-rose-50 font-bold py-2.5 px-4 rounded-xl shadow-md transition duration-200 text-sm flex items-center justify-center space-x-1.5">
+
+            <!-- Compact Autopilot Panel -->
+            <div class="bg-gradient-to-br from-slate-900 via-slate-950 to-slate-900 border border-slate-800/80 rounded-2xl p-4 shadow-xl">
+                <div class="flex justify-between items-start mb-3">
+                    <div>
+                        <h2 class="text-sm font-bold text-white flex items-center space-x-1.5">
+                            <i class="fa-solid fa-robot text-rose-500"></i>
+                            <span>ИИ-Автопилот Поиска</span>
+                        </h2>
+                        <p class="text-[10px] text-slate-400 mt-0.5">Автономный подбор, оценка прибыли и копирайтинг.</p>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <button onclick="toggleAgent(true)" id="btn-start-agent" class="bg-rose-500 hover:bg-rose-600 text-white font-bold py-2 px-3 rounded-xl shadow-md transition duration-200 text-xs flex items-center justify-center space-x-1">
                         <i class="fa-solid fa-play"></i>
                         <span>Запустить</span>
                     </button>
-                    <button onclick="toggleAgent(false)" id="btn-stop-agent" class="flex-1 bg-slate-900 text-white hover:bg-slate-850 font-bold py-2.5 px-4 rounded-xl border border-rose-500 transition duration-200 text-sm flex items-center justify-center space-x-1.5">
-                        <i class="fa-solid fa-stop"></i>
+                    <button onclick="toggleAgent(false)" id="btn-stop-agent" class="bg-slate-900 hover:bg-slate-800 text-slate-300 font-bold py-2 px-3 rounded-xl border border-slate-800 transition duration-200 text-xs flex items-center justify-center space-x-1">
+                        <i class="fa-solid fa-pause"></i>
                         <span>Остановить</span>
                     </button>
                 </div>
             </div>
 
-            <!-- Fast Manual Import Section -->
-            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-md">
-                <h3 class="text-sm font-semibold text-slate-300 mb-2.5 flex items-center space-x-1.5">
-                    <i class="fa-solid fa-link text-rose-500"></i>
-                    <span>Мгновенный Импорт Ссылки</span>
-                </h3>
+            <!-- Simplified Link Importer -->
+            <div class="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-3 shadow-md">
                 <div class="flex space-x-2">
-                    <input type="text" id="import-url-input" placeholder="Вставьте ссылку на Airbnb..." class="flex-grow bg-slate-800 border border-slate-700 text-white rounded-xl px-3.5 py-2 text-xs focus:ring-2 focus:ring-rose-500 focus:outline-none">
-                    <button onclick="importListing()" class="bg-rose-500 hover:bg-rose-600 text-white font-bold py-2 px-4 rounded-xl text-xs transition duration-200">Импорт</button>
+                    <input type="text" id="import-url-input" placeholder="Вставьте ссылку на жилье (abnb.me / airbnb)..." class="flex-grow bg-slate-950 border border-slate-800 text-white rounded-xl px-3 py-2 text-xs focus:ring-1 focus:ring-rose-500 focus:outline-none">
+                    <button onclick="importListing()" class="bg-slate-100 hover:bg-slate-200 text-slate-950 font-black py-2 px-4 rounded-xl text-xs transition duration-200">Импорт</button>
                 </div>
-                <div id="import-loading" class="hidden mt-2 text-xs text-rose-400 animate-pulse flex items-center space-x-1">
+                <div id="import-loading" class="hidden mt-2 text-[10px] text-rose-400 animate-pulse flex items-center space-x-1">
                     <i class="fa-solid fa-circle-notch animate-spin"></i>
-                    <span>Импортируем и запускаем ИИ-аналитику...</span>
+                    <span>ИИ загружает данные и формирует оптимизацию...</span>
                 </div>
             </div>
 
-            <!-- Stats grid -->
+            <!-- Simplified Analytics Row -->
             <div class="grid grid-cols-2 gap-3">
-                <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 flex flex-col justify-between">
-                    <span class="text-slate-400 text-xs">Всего Листингов</span>
-                    <span id="stat-total" class="text-2xl font-black mt-1 text-white">0</span>
+                <div class="bg-slate-900/40 border border-slate-850 rounded-xl p-3 flex items-center justify-between">
+                    <div>
+                        <span class="text-slate-500 text-[10px] block font-bold uppercase">В базе</span>
+                        <span id="stat-total" class="text-lg font-black text-white mt-0.5">0</span>
+                    </div>
+                    <i class="fa-solid fa-folder-open text-slate-700 text-lg"></i>
                 </div>
-                <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 flex flex-col justify-between">
-                    <span class="text-slate-400 text-xs">Предложений Выслано</span>
-                    <span id="stat-pitched" class="text-2xl font-black mt-1 text-emerald-400">0</span>
+                <div class="bg-slate-900/40 border border-slate-850 rounded-xl p-3 flex items-center justify-between">
+                    <div>
+                        <span class="text-slate-500 text-[10px] block font-bold uppercase">Выслано</span>
+                        <span id="stat-pitched" class="text-lg font-black text-emerald-400 mt-0.5">0</span>
+                    </div>
+                    <i class="fa-solid fa-paper-plane text-slate-700 text-lg"></i>
                 </div>
             </div>
 
-            <!-- Discovered properties header -->
-            <div class="flex justify-between items-center pt-2">
-                <h3 class="text-md font-bold text-white flex items-center space-x-1.5">
-                    <i class="fa-solid fa-list-check text-rose-500"></i>
-                    <span>Найденные Листинги</span>
-                </h3>
-                <button onclick="loadListings()" class="text-slate-400 hover:text-white text-xs flex items-center space-x-1">
+            <!-- Feed Title -->
+            <div class="flex justify-between items-center pt-1.5">
+                <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider">Найденные варианты</h3>
+                <button onclick="loadListings()" class="text-slate-400 hover:text-white text-[10px] flex items-center space-x-1">
                     <i class="fa-solid fa-rotate-right"></i>
                     <span>Обновить</span>
                 </button>
             </div>
 
-            <!-- Listings Feed Container -->
-            <div id="listings-feed" class="space-y-3.5">
-                <!-- Skeleton loader -->
-                <div class="animate-pulse bg-slate-900 border border-slate-800 rounded-xl p-3 h-28"></div>
+            <!-- Main Listings Container -->
+            <div id="listings-feed" class="space-y-4">
+                <div class="animate-pulse bg-slate-900/40 border border-slate-800 rounded-2xl p-4 h-32"></div>
             </div>
         </section>
 
-        <!-- 2. Chat Tab -->
-        <section id="tab-chat" class="hidden flex flex-col h-[calc(100vh-14rem)]">
+        <!-- 2. Smart AI Chat Tab -->
+        <section id="tab-chat" class="hidden flex flex-col h-[calc(100vh-12rem)]">
             <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 flex-grow flex flex-col overflow-hidden shadow-md">
-                <!-- Message Feed -->
                 <div id="chat-messages" class="flex-grow overflow-y-auto space-y-3 p-1.5 no-scrollbar">
-                    <div class="bg-slate-800 border border-slate-700 rounded-2xl p-3.5 max-w-[85%]">
-                        <p class="text-xs text-rose-400 font-semibold mb-0.5">ИИ Ко-Фаундер</p>
-                        <p class="text-xs text-slate-100 leading-relaxed">Привет! Я твой ИИ Сооснователь бизнеса. 🤝 Я глубоко анализирую базу Airbnb и помогаю превратить листинги в доход! Спроси меня: <b>"Сколько у нас прибыли?"</b>, <b>"Зачем нужен OpenAI Key?"</b> или <b>"Как улучшить листинги?"</b></p>
+                    <div class="bg-slate-800/40 border border-slate-800 rounded-xl p-3 max-w-[90%]">
+                        <p class="text-[10px] text-rose-400 font-bold mb-1 uppercase tracking-wider">ИИ-Кофаундер</p>
+                        <p class="text-xs text-slate-200 leading-relaxed">Привет! Я твой ИИ-Партнер по бизнесу на Airbnb. 🤝 Я вижу всю статистику в базе данных, умею рассчитывать прибыль и предлагать маркетинговые шаги. Спроси меня о прибылях, хозяевах или о ключе OpenAI!</p>
                     </div>
                 </div>
-                <!-- Input Area -->
-                <div class="mt-3 flex space-x-2 border-t border-slate-800 pt-3">
-                    <input type="text" id="chat-input" placeholder="Спроси меня о прибыли или OpenAI Key..." class="flex-grow bg-slate-800 border border-slate-700 text-white rounded-xl px-3.5 py-2.5 text-xs focus:ring-2 focus:ring-rose-500 focus:outline-none">
+                <div class="mt-3 flex space-x-2 border-t border-slate-800/80 pt-3">
+                    <input type="text" id="chat-input" placeholder="Задай вопрос о прибыли или клиентах..." class="flex-grow bg-slate-950 border border-slate-800 text-white rounded-xl px-3.5 py-2.5 text-xs focus:ring-1 focus:ring-rose-500 focus:outline-none">
                     <button onclick="sendChatMessage()" class="bg-rose-500 hover:bg-rose-600 text-white w-10 h-10 rounded-xl flex items-center justify-center transition duration-200">
                         <i class="fa-solid fa-paper-plane text-xs"></i>
                     </button>
@@ -140,93 +150,69 @@
         <!-- 3. Logs Tab -->
         <section id="tab-logs" class="hidden space-y-3">
             <div class="flex justify-between items-center">
-                <h3 class="text-md font-bold text-white flex items-center space-x-1.5">
-                    <i class="fa-solid fa-terminal text-rose-500"></i>
-                    <span>Логи Работы Агента</span>
-                </h3>
-                <button onclick="loadLogs()" class="text-slate-400 hover:text-white text-xs flex items-center space-x-1">
+                <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider">Логи Агента</h3>
+                <button onclick="loadLogs()" class="text-slate-400 hover:text-white text-[10px] flex items-center space-x-1">
                     <i class="fa-solid fa-rotate-right"></i>
                     <span>Обновить</span>
                 </button>
             </div>
-            <div class="bg-slate-950 border border-slate-850 rounded-2xl p-4 h-96 overflow-y-auto font-mono text-[10px] space-y-1.5 no-scrollbar shadow-lg">
-                <div id="logs-feed" class="space-y-1">
-                    <!-- Logs generated here -->
-                </div>
+            <div class="bg-slate-950 border border-slate-900 rounded-2xl p-4 h-[calc(100vh-14rem)] overflow-y-auto font-mono text-[9px] space-y-1 no-scrollbar shadow-inner text-slate-300">
+                <div id="logs-feed" class="space-y-1"></div>
             </div>
         </section>
 
         <!-- 4. Settings Tab -->
         <section id="tab-settings" class="hidden space-y-4">
-            <h3 class="text-md font-bold text-white flex items-center space-x-1.5">
-                <i class="fa-solid fa-sliders text-rose-500"></i>
-                <span>Настройки Системы</span>
-            </h3>
-
-            <!-- Explanatory Banner about OpenAI API Key -->
-            <div class="bg-slate-900 border border-rose-500/30 rounded-2xl p-4 shadow-md space-y-2">
-                <span class="text-xs font-bold text-rose-400 flex items-center space-x-1.5">
-                    <i class="fa-solid fa-circle-question"></i>
-                    <span>Зачем нужен OpenAI API Key?</span>
-                </span>
-                <p class="text-[10px] text-slate-300 leading-relaxed">
-                    Этот ключ подключает <b>супер-интеллект GPT-3.5/GPT-4</b> к нашему приложению. С ним ИИ-агент пишет 100% уникальные рекламные тексты и сценарии для каждого хозяина.
-                    <br><br>
-                    Без ключа система работает на <b>встроенных локальных ИИ-алгоритмах</b> (они бесплатны и полностью готовы к работе!). Вы можете взять ключ на <a href="https://platform.openai.com/" target="_blank" class="text-rose-400 font-bold underline">platform.openai.com</a>.
-                </p>
-            </div>
+            <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider">Настройки</h3>
 
             <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4 shadow-md">
                 <div>
-                    <label class="block text-xs font-semibold text-slate-300 mb-1.5">OpenAI API Key</label>
-                    <input type="password" id="setting-openai" class="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-3.5 py-2.5 text-xs focus:ring-2 focus:ring-rose-500 focus:outline-none">
-                    <p class="text-[10px] text-slate-500 mt-1">Ключ от вашей учетной записи OpenAI для продвинутого копирайтинга.</p>
+                    <label class="block text-[10px] font-bold text-slate-300 uppercase tracking-wide mb-1.5">OpenAI API Key</label>
+                    <input type="password" id="setting-openai" placeholder="sk-..." class="w-full bg-slate-950 border border-slate-800 text-white rounded-xl px-3.5 py-2 text-xs focus:ring-1 focus:ring-rose-500 focus:outline-none">
+                    <p class="text-[9px] text-slate-500 mt-1">Обеспечивает 100% уникальный, персонализированный копирайтинг.</p>
                 </div>
 
                 <div>
-                    <label class="block text-xs font-semibold text-slate-300 mb-1.5">Airbnb Session Cookies (JSON)</label>
-                    <textarea id="setting-cookie" rows="3" placeholder="[{'name': 'session', 'value': '...'}]" class="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-3.5 py-2.5 text-xs font-mono focus:ring-2 focus:ring-rose-500 focus:outline-none"></textarea>
-                    <p class="text-[10px] text-slate-500 mt-1">Позволяет осуществлять полностью автоматическую отправку сообщений через Playwright.</p>
+                    <label class="block text-[10px] font-bold text-slate-300 uppercase tracking-wide mb-1.5">Airbnb Session Cookies (JSON)</label>
+                    <textarea id="setting-cookie" rows="2" placeholder="[{'name': 'session', 'value': '...'}]" class="w-full bg-slate-950 border border-slate-800 text-white rounded-xl px-3.5 py-2 text-xs font-mono focus:ring-1 focus:ring-rose-500 focus:outline-none"></textarea>
                 </div>
 
                 <div>
-                    <label class="block text-xs font-semibold text-slate-300 mb-1.5">Локация для Поиска (Airbnb Location)</label>
-                    <input type="text" id="setting-location" class="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-3.5 py-2.5 text-xs focus:ring-2 focus:ring-rose-500 focus:outline-none">
+                    <label class="block text-[10px] font-bold text-slate-300 uppercase tracking-wide mb-1.5">Город / Локация для поиска</label>
+                    <input type="text" id="setting-location" class="w-full bg-slate-950 border border-slate-800 text-white rounded-xl px-3 py-2 text-xs focus:ring-1 focus:ring-rose-500 focus:outline-none">
                 </div>
 
                 <div>
-                    <label class="block text-xs font-semibold text-slate-300 mb-1.5">Шаблон Сообщения (Pitch Template)</label>
-                    <textarea id="setting-pitch" rows="4" class="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-3.5 py-2.5 text-xs focus:ring-2 focus:ring-rose-500 focus:outline-none"></textarea>
-                    <p class="text-[10px] text-slate-500 mt-1">Доступные переменные: {host_name}, {title}, {location}</p>
+                    <label class="block text-[10px] font-bold text-slate-300 uppercase tracking-wide mb-1.5">Шаблон Сообщения (Pitch Template)</label>
+                    <textarea id="setting-pitch" rows="3" class="w-full bg-slate-950 border border-slate-800 text-white rounded-xl px-3.5 py-2 text-xs focus:ring-1 focus:ring-rose-500 focus:outline-none"></textarea>
                 </div>
 
                 <!-- Telegram configuration integration -->
-                <div class="border-t border-slate-800 pt-4 mt-2">
-                    <span class="text-xs font-bold text-slate-200 block mb-3 flex items-center space-x-1.5">
-                        <i class="fa-solid fa-paper-plane text-sky-400"></i>
-                        <span>Настройка Telegram Уведомлений</span>
+                <div class="border-t border-slate-800/80 pt-4">
+                    <span class="text-[10px] font-black text-slate-200 block mb-3 uppercase tracking-wider">
+                        <i class="fa-solid fa-paper-plane text-sky-400 mr-1.5"></i>Уведомления на телефон
                     </span>
-                    <div class="space-y-3.5">
+                    <div class="space-y-3">
                         <div>
-                            <label class="block text-[10px] font-semibold text-slate-400 mb-1.5">Telegram Bot Token</label>
-                            <input type="text" id="setting-telegram-token" placeholder="123456789:ABCdefGh..." class="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-3.5 py-2 text-xs focus:ring-2 focus:ring-rose-500 focus:outline-none">
+                            <label class="block text-[9px] font-bold text-slate-400 uppercase tracking-wide mb-1">Telegram Bot Token</label>
+                            <input type="text" id="setting-telegram-token" placeholder="123456789:ABCdefGh..." class="w-full bg-slate-950 border border-slate-800 text-white rounded-xl px-3 py-2 text-xs focus:ring-1 focus:ring-rose-500 focus:outline-none">
                         </div>
                         <div>
-                            <label class="block text-[10px] font-semibold text-slate-400 mb-1.5">Telegram Chat ID</label>
-                            <input type="text" id="setting-telegram-chatid" placeholder="987654321" class="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-3.5 py-2 text-xs focus:ring-2 focus:ring-rose-500 focus:outline-none">
+                            <label class="block text-[9px] font-bold text-slate-400 uppercase tracking-wide mb-1">Telegram Chat ID</label>
+                            <input type="text" id="setting-telegram-chatid" placeholder="987654321" class="w-full bg-slate-950 border border-slate-800 text-white rounded-xl px-3 py-2 text-xs focus:ring-1 focus:ring-rose-500 focus:outline-none">
                         </div>
-                        <div class="flex items-center justify-between bg-slate-800/40 p-2.5 rounded-xl border border-slate-800">
-                            <span class="text-[10px] font-semibold text-slate-300">Включить Telegram уведомления</span>
+                        <div class="flex items-center justify-between bg-slate-950 p-2.5 rounded-xl border border-slate-800/60">
+                            <span class="text-[10px] font-bold text-slate-300">Включить оповещения в Telegram</span>
                             <label class="relative inline-flex items-center cursor-pointer">
                                 <input type="checkbox" id="setting-telegram-enabled" class="sr-only peer">
-                                <div class="w-9 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-rose-500"></div>
+                                <div class="w-8 h-4.5 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3.5 after:w-3.5 after:transition-all peer-checked:bg-rose-500"></div>
                             </label>
                         </div>
                     </div>
                 </div>
 
-                <button onclick="saveAllSettings()" class="w-full bg-rose-500 hover:bg-rose-600 text-white font-bold py-3 px-4 rounded-xl text-xs transition duration-200">
-                    Сохранить Все Настройки
+                <button onclick="saveAllSettings()" class="w-full bg-rose-500 hover:bg-rose-600 text-white font-bold py-2.5 px-4 rounded-xl text-xs transition duration-200">
+                    Сохранить настройки
                 </button>
             </div>
         </section>
@@ -234,26 +220,26 @@
     </main>
 
     <!-- Bottom Mobile Tab Bar Navigation -->
-    <nav class="bg-slate-900 border-t border-slate-800 py-2 fixed bottom-0 left-0 right-0 z-50 flex justify-around items-center">
+    <nav class="bg-slate-950 border-t border-slate-900 py-2 fixed bottom-0 left-0 right-0 z-50 flex justify-around items-center">
         <button id="nav-dashboard" onclick="switchTab('dashboard')" class="active-tab flex-1 flex flex-col items-center justify-center space-y-1 pb-1">
-            <i class="fa-solid fa-house text-sm"></i>
-            <span class="text-[9px] font-semibold">Главная</span>
+            <i class="fa-solid fa-house text-xs"></i>
+            <span class="text-[9px] font-bold">Главная</span>
         </button>
         <button id="nav-chat" onclick="switchTab('chat')" class="text-slate-400 flex-1 flex flex-col items-center justify-center space-y-1 pb-1">
-            <i class="fa-solid fa-comments text-sm"></i>
-            <span class="text-[9px] font-semibold">Чат</span>
+            <i class="fa-solid fa-comments text-xs"></i>
+            <span class="text-[9px] font-bold">Чат</span>
         </button>
         <button id="nav-logs" onclick="switchTab('logs')" class="text-slate-400 flex-1 flex flex-col items-center justify-center space-y-1 pb-1">
-            <i class="fa-solid fa-terminal text-sm"></i>
-            <span class="text-[9px] font-semibold">Логи</span>
+            <i class="fa-solid fa-terminal text-xs"></i>
+            <span class="text-[9px] font-bold">Логи</span>
         </button>
         <button id="nav-settings" onclick="switchTab('settings')" class="text-slate-400 flex-1 flex flex-col items-center justify-center space-y-1 pb-1">
-            <i class="fa-solid fa-sliders text-sm"></i>
-            <span class="text-[9px] font-semibold">Настройки</span>
+            <i class="fa-solid fa-sliders text-xs"></i>
+            <span class="text-[9px] font-bold">Настройки</span>
         </button>
     </nav>
 
-    <!-- Native App Script Code with dynamic API detection and Multi-Agent display -->
+    <!-- App Scripts -->
     <script>
         let API_BASE = "";
         if (window.location.protocol === "file:") {
@@ -301,11 +287,11 @@
                 const statusText = document.getElementById('status-text');
 
                 if (data.running) {
-                    statusDot.className = "relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500";
+                    statusDot.className = "relative inline-flex rounded-full h-2 w-2 bg-emerald-500";
                     statusPulse.className = "animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 bg-emerald-400";
-                    statusText.innerText = "Активен";
+                    statusText.innerText = "Поиск...";
                 } else {
-                    statusDot.className = "relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500";
+                    statusDot.className = "relative inline-flex rounded-full h-2 w-2 bg-rose-500";
                     statusPulse.className = "hidden";
                     statusText.innerText = "Пауза";
                 }
@@ -320,11 +306,8 @@
                 const r = await fetch(`${API_BASE}/api/agent/${endpoint}`, { method: 'POST' });
                 await r.json();
                 fetchAgentStatus();
-                if (currentTab === 'logs') {
-                    setTimeout(loadLogs, 1000);
-                }
             } catch (e) {
-                alert("Ошибка управления агентом: " + e);
+                alert("Ошибка управления: " + e);
             }
         }
 
@@ -365,28 +348,16 @@
                 await saveSetting("telegram_chat_id", document.getElementById('setting-telegram-chatid').value.trim());
                 await saveSetting("telegram_notifications_enabled", document.getElementById('setting-telegram-enabled').checked ? "true" : "false");
 
-                alert("Настройки успешно сохранены!");
+                alert("Настройки сохранены!");
                 loadSettings();
             } catch (e) {
-                alert("Ошибка при сохранении: " + e);
+                alert("Ошибка: " + e);
             }
         }
 
-        function toggleAIThought(id) {
-            const box = document.getElementById(`ai-thought-box-${id}`);
-            const arrow = document.getElementById(`ai-thought-arrow-${id}`);
-            if (box.classList.contains('hidden')) {
-                box.classList.remove('hidden');
-                arrow.classList.add('rotate-180');
-            } else {
-                box.classList.add('hidden');
-                arrow.classList.remove('rotate-180');
-            }
-        }
-
-        function toggleAIOptimization(id) {
+        function toggleAIBox(id) {
             const box = document.getElementById(`ai-opt-box-${id}`);
-            const arrow = document.getElementById(`ai-opt-arrow-${id}`);
+            const arrow = document.getElementById(`ai-box-arrow-${id}`);
             if (box.classList.contains('hidden')) {
                 box.classList.remove('hidden');
                 arrow.classList.add('rotate-180');
@@ -400,19 +371,29 @@
             const spinner = document.getElementById(`ai-opt-spinner-${id}`);
             const btnText = document.getElementById(`ai-opt-btn-text-${id}`);
             spinner.classList.remove('hidden');
-            btnText.innerText = "ИИ Улучшает...";
+            btnText.innerText = "Оптимизация...";
 
             try {
-                const r = await fetch(`${API_BASE}/api/listings/improve`, {
+                // Call text copywriting optimization
+                const r1 = await fetch(`${API_BASE}/api/listings/improve`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ listing_id: id })
                 });
-                if (r.ok) {
-                    alert("ИИ Успешно оптимизировал это объявление для максимальной прибыли!");
+
+                // Call photo/video layout optimization
+                const r2 = await fetch(`${API_BASE}/api/listings/visual-improve`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ listing_id: id })
+                });
+
+                if (r1.ok && r2.ok) {
+                    alert("ИИ-Агенты успешно улучшили Текст, Фото-схему и создали Видео!");
                     await loadListings();
-                    // Expand it automatically to show the rewritten text
-                    toggleAIOptimization(id);
+                    // Auto expand the results box
+                    const box = document.getElementById(`ai-opt-box-${id}`);
+                    if(box) box.classList.remove('hidden');
                 } else {
                     alert("Ошибка оптимизации!");
                 }
@@ -420,7 +401,7 @@
                 alert("Ошибка соединения: " + e);
             } finally {
                 spinner.classList.add('hidden');
-                btnText.innerText = "⚡ Запустить ИИ-Улучшение";
+                btnText.innerText = "⚡ Запустить ИИ-Оптимизацию";
             }
         }
 
@@ -436,7 +417,7 @@
                 if (listings.length === 0) {
                     feed.innerHTML = `
                         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center text-slate-500 text-xs">
-                            Нет найденных объявлений. Запустите Агента или вставьте ссылку на импорт!
+                            Нет найденных предложений. Запустите ИИ-Автопилот или импортируйте ссылку!
                         </div>
                     `;
                     return;
@@ -444,173 +425,178 @@
 
                 feed.innerHTML = listings.map(l => {
                     const hasVideo = l.video_path ? true : false;
-                    const statusColors = {
-                        'discovered': 'bg-blue-500/20 text-blue-400 border border-blue-500/30',
-                        'pitched': 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                    };
-                    const statusText = l.status === 'pitched' ? 'Предложение отправлено' : 'Новый листинг';
+                    const statusText = l.status === 'pitched' ? 'Выслано' : 'Обнаружено';
+                    const statusBadge = l.status === 'pitched'
+                        ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                        : 'bg-blue-500/10 text-blue-400 border border-blue-500/20';
 
                     const thought = l.ai_thought_process || {};
-                    const locReason = thought.location_agent?.reasoning || `Проанализировал спрос в ${l.location || 'Miami'}. Конкурентная среда умеренная. Ожидается высокая заполняемость.`;
-                    const finReason = thought.finance_agent?.reasoning || `При цене ${l.price || 'N/A'} и средней заполняемости, ожидается доход ${l.estimated_revenue || 'N/A'}.`;
-                    const vidReason = thought.video_agent?.reasoning || `Высокая пригодность для вертикального видеоформата 9:16 (оценка ${l.video_suitability}/100). Качественные кадры для Reels.`;
-                    const copyReason = thought.outreach_agent?.reasoning || `Сформулирован цепляющий скрипт для владельца ${l.host_name || 'Владелец'} с предложением бесплатного ролика.`;
+                    const locReason = thought.location_agent?.reasoning || `Проанализировал спрос. Конкуренция умеренная. Высокий потенциал.`;
+                    const finReason = thought.finance_agent?.reasoning || `При цене ${l.price || 'N/A'} ожидаемая прибыль ${l.estimated_revenue || 'N/A'}.`;
+                    const vidReason = thought.video_agent?.reasoning || `Высокая пригодность для вертикального видеоформата 9:16 (оценка ${l.video_suitability}/100).`;
+                    const copyReason = thought.outreach_agent?.reasoning || `Сценарий адаптирован под Reels.`;
 
                     return `
-                        <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-md flex flex-col">
-                            <div class="p-4 flex space-x-3.5">
-                                <div class="w-16 h-20 bg-slate-800 rounded-xl overflow-hidden flex-shrink-0 relative">
-                                    ${l.image_urls[0] ? `<img src="${l.image_urls[0]}" class="w-full h-full object-cover">` : `<i class="fa-solid fa-image text-slate-600 absolute inset-0 m-auto"></i>`}
-                                </div>
-                                <div class="flex-grow min-w-0">
-                                    <div class="flex justify-between items-start">
-                                        <span class="px-2 py-0.5 rounded-full text-[9px] font-bold ${statusColors[l.status] || 'bg-slate-500/20 text-slate-400'}">
-                                            ${statusText}
-                                        </span>
-                                        <span class="text-rose-400 text-xs font-bold">${l.price}</span>
-                                    </div>
-                                    <h4 class="text-xs font-bold text-white mt-1 truncate">${l.title}</h4>
-                                    <p class="text-[10px] text-slate-400 mt-0.5">Владелец: <span class="text-slate-300 font-semibold">${l.host_name}</span></p>
-                                    <p class="text-[10px] text-slate-400">Рейтинг: <span class="text-amber-400 font-bold">★ ${l.rating || 'N/A'}</span></p>
-                                </div>
-                            </div>
+                        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl overflow-hidden shadow-lg flex flex-col">
 
-                            <!-- Оценка Прибыльности и Аналитика -->
-                            <div class="px-4 pb-3 pt-1 border-t border-slate-800/50">
-                                <div class="grid grid-cols-2 gap-2 mb-2">
-                                    <div class="bg-slate-800/40 p-2 rounded-xl border border-slate-800/60">
-                                        <span class="text-[8px] text-slate-400 font-bold uppercase tracking-wider block">Прибыльность</span>
-                                        <span class="text-xs font-black text-emerald-400">${l.profitability_score || 0}/100</span>
-                                    </div>
-                                    <div class="bg-slate-800/40 p-2 rounded-xl border border-slate-800/60">
-                                        <span class="text-[8px] text-slate-400 font-bold uppercase tracking-wider block">Оценка дохода</span>
-                                        <span class="text-xs font-bold text-slate-200 block truncate">${l.estimated_revenue || 'N/A'}</span>
-                                    </div>
+                            <!-- Listing Main Brief -->
+                            <div class="p-3.5 flex space-x-3 border-b border-slate-850">
+                                <div class="w-14 h-18 bg-slate-950 rounded-xl overflow-hidden flex-shrink-0 relative">
+                                    ${l.image_urls[0] ? `<img src="${l.image_urls[0]}" class="w-full h-full object-cover">` : `<i class="fa-solid fa-image text-slate-700 absolute inset-0 m-auto"></i>`}
                                 </div>
-                                <div class="bg-slate-800/30 p-2 rounded-xl border border-slate-800/60 text-[10px] space-y-1.5">
-                                    <div class="flex justify-between items-center">
-                                        <span class="text-slate-400">Пригодность промо-видео:</span>
-                                        <span class="font-bold text-rose-400">${l.video_suitability || 0}/100</span>
-                                    </div>
-                                    ${l.improvement_ideas ? `
-                                    <div class="text-[9px] text-slate-300 bg-slate-950/60 rounded-lg p-2 leading-relaxed border border-slate-800/40 font-mono">
-                                        <span class="text-[9px] font-bold text-amber-400 block mb-1">💡 Как улучшить:</span>
-                                        ${l.improvement_ideas.replace(/\n/g, '<br>')}
-                                    </div>
-                                    ` : ''}
-                                </div>
-
-                                <!-- COLLAPSIBLE AI BUSINESS OPTIMIZATION (THE EXCLUSIVE IMPROVEMENT FEATURE) -->
-                                <div class="grid grid-cols-2 gap-2 mt-2">
-                                    <button onclick="toggleAIThought(${l.id})" class="bg-slate-950/40 hover:bg-slate-950 border border-slate-800/80 rounded-xl py-2 px-1 flex justify-between items-center text-[8px] text-slate-400 transition-all duration-200">
-                                        <span class="flex items-center space-x-1 pl-1 truncate">
-                                            <i class="fa-solid fa-brain text-rose-400 animate-pulse"></i>
-                                            <span class="font-bold text-slate-300">ИИ-Анализ</span>
-                                        </span>
-                                        <i id="ai-thought-arrow-${l.id}" class="fa-solid fa-chevron-down mr-1"></i>
-                                    </button>
-
-                                    <button onclick="runAIOptimization(${l.id})" class="bg-gradient-to-r from-amber-600 to-rose-600 hover:opacity-95 text-white rounded-xl py-2 px-1 flex justify-center items-center text-[8px] font-black tracking-wide shadow transition-all duration-200">
-                                        <i id="ai-opt-spinner-${l.id}" class="hidden fa-solid fa-circle-notch animate-spin mr-1"></i>
-                                        <span id="ai-opt-btn-text-${l.id}">⚡ ИИ-Улучшить</span>
-                                    </button>
-                                </div>
-
-                                <!-- Collapsible business optimization display card -->
-                                <div id="ai-opt-box-${l.id}" class="${l.improvement_status === 'optimized' ? '' : 'hidden'} mt-2.5 p-3 bg-slate-950 border border-slate-800 rounded-xl space-y-2.5 text-[10px]">
-                                    <div class="flex items-center justify-between border-b border-slate-800/60 pb-1.5 mb-1">
-                                        <span class="text-[8px] font-bold text-amber-400 uppercase tracking-wider flex items-center space-x-1">
-                                            <i class="fa-solid fa-wand-magic-sparkles"></i>
-                                            <span>Оптимизация Листинга:</span>
-                                        </span>
-                                        <span class="text-[7px] px-1 bg-amber-400/10 text-amber-400 rounded-full border border-amber-400/20 font-bold">Оптимизировано ИИ</span>
-                                    </div>
+                                <div class="flex-grow min-w-0 flex flex-col justify-between py-0.5">
                                     <div>
-                                        <span class="text-[8px] text-slate-400 uppercase font-bold block mb-0.5">Улучшенный Заголовок (Title):</span>
-                                        <p class="text-xs text-white font-black leading-snug bg-slate-900/60 p-2 rounded-lg border border-slate-800/40">${l.improved_title || 'Ожидайте запуск...'}</p>
-                                    </div>
-                                    <div>
-                                        <span class="text-[8px] text-slate-400 uppercase font-bold block mb-0.5">Улучшенное Описание (Description):</span>
-                                        <p class="text-[9px] text-slate-200 leading-relaxed bg-slate-900/60 p-2 rounded-lg border border-slate-800/40 font-serif whitespace-pre-wrap">${l.improved_description || 'Запустите ИИ улучшение...'}</p>
-                                    </div>
-                                </div>
-
-                                <div id="ai-thought-box-${l.id}" class="hidden mt-2.5 p-2.5 bg-slate-950/60 border border-slate-800/80 rounded-xl space-y-2.5 text-[10px]">
-                                    <div class="flex items-center space-x-1.5 border-b border-slate-800/60 pb-1.5 mb-1">
-                                        <span class="w-1.5 h-1.5 bg-rose-500 rounded-full animate-ping"></span>
-                                        <span class="text-[8px] font-bold text-rose-400 uppercase tracking-wider">Цепочка рассуждений ИИ Агента:</span>
-                                    </div>
-
-                                    <!-- Location Agent -->
-                                    <div class="space-y-0.5 border-l border-slate-800/80 pl-2 ml-1 relative">
-                                        <span class="absolute -left-[5px] top-1 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-slate-900"></span>
-                                        <div class="flex justify-between items-center text-[9px] font-bold">
-                                            <span class="text-emerald-400">${thought.location_agent?.name || '🕵️‍♂️ ИИ-Аналитик Локаций'}</span>
-                                            <span class="text-[7px] px-1 bg-emerald-500/10 text-emerald-400 rounded-full border border-emerald-500/20">Выполнено</span>
+                                        <div class="flex justify-between items-center">
+                                            <span class="px-2 py-0.5 rounded-full text-[8px] font-bold ${statusBadge}">
+                                                ${statusText}
+                                            </span>
+                                            <span class="text-rose-400 text-xs font-black">${l.price}</span>
                                         </div>
-                                        <p class="text-slate-300 text-[9px] leading-relaxed">${locReason}</p>
+                                        <h4 class="text-xs font-black text-white mt-1.5 truncate">${l.title}</h4>
                                     </div>
-
-                                    <!-- Finance Agent -->
-                                    <div class="space-y-0.5 border-l border-slate-800/80 pl-2 ml-1 relative">
-                                        <span class="absolute -left-[5px] top-1 w-2.5 h-2.5 rounded-full bg-amber-500 border-2 border-slate-900"></span>
-                                        <div class="flex justify-between items-center text-[9px] font-bold">
-                                            <span class="text-amber-400">${thought.finance_agent?.name || '💰 ИИ-Финансовый Аудитор'}</span>
-                                            <span class="text-[7px] px-1 bg-amber-500/10 text-amber-400 rounded-full border border-amber-500/20">Выполнено</span>
-                                        </div>
-                                        <p class="text-slate-300 text-[9px] leading-relaxed">${finReason}</p>
-                                    </div>
-
-                                    <!-- Video Agent -->
-                                    <div class="space-y-0.5 border-l border-slate-800/80 pl-2 ml-1 relative">
-                                        <span class="absolute -left-[5px] top-1 w-2.5 h-2.5 rounded-full bg-rose-500 border-2 border-slate-900"></span>
-                                        <div class="flex justify-between items-center text-[9px] font-bold">
-                                            <span class="text-rose-400">${thought.video_agent?.name || '🎬 ИИ-Режиссер Промо-Видео'}</span>
-                                            <span class="text-[7px] px-1 bg-rose-500/10 text-rose-400 rounded-full border border-rose-500/20">Выполнено</span>
-                                        </div>
-                                        <p class="text-slate-300 text-[9px] leading-relaxed">${vidReason}</p>
-                                    </div>
-
-                                    <!-- Outreach Agent -->
-                                    <div class="space-y-0.5 pl-2 ml-1 relative">
-                                        <span class="absolute -left-[5px] top-1 w-2.5 h-2.5 rounded-full bg-sky-500 border-2 border-slate-900"></span>
-                                        <div class="flex justify-between items-center text-[9px] font-bold">
-                                            <span class="text-sky-400">${thought.outreach_agent?.name || '✍️ ИИ-Копирайтер'}</span>
-                                            <span class="text-[7px] px-1 bg-sky-500/10 text-sky-400 rounded-full border border-sky-500/20">Выполнено</span>
-                                        </div>
-                                        <p class="text-slate-300 text-[9px] leading-relaxed">${copyReason}</p>
+                                    <div class="flex items-center justify-between text-[9px] text-slate-400 mt-1">
+                                        <span>Хозяин: <strong class="text-slate-200">${l.host_name}</strong></span>
+                                        <span class="text-amber-400 font-bold"><i class="fa-solid fa-star text-[8px] mr-0.5"></i>${l.rating || '4.8'}</span>
                                     </div>
                                 </div>
                             </div>
 
-                            <!-- Video Preview Block -->
+                            <!-- Performance Indicators Grid -->
+                            <div class="px-3.5 pt-3 pb-1">
+                                <div class="grid grid-cols-3 gap-1.5 mb-2.5">
+                                    <div class="bg-slate-950/50 p-2 rounded-xl border border-slate-850 text-center">
+                                        <span class="text-[7px] text-slate-500 font-bold uppercase block">Прибыль</span>
+                                        <span class="text-[10px] font-black text-emerald-400">${l.profitability_score || 0}/100</span>
+                                    </div>
+                                    <div class="bg-slate-950/50 p-2 rounded-xl border border-slate-850 text-center col-span-2">
+                                        <span class="text-[7px] text-slate-500 font-bold uppercase block">Выручка (Ожидание)</span>
+                                        <span class="text-[10px] font-black text-slate-200 block truncate">${l.estimated_revenue || 'N/A'}</span>
+                                    </div>
+                                </div>
+
+                                <!-- Action Buttons Row -->
+                                <div class="flex space-x-2 pb-2">
+                                    <!-- Dynamic clean anchor element to ensure deep link open works flawlessly directly inside the Airbnb App on iOS/Android -->
+                                    <a href="${l.url}" target="_blank" rel="noopener noreferrer" class="flex-1 bg-slate-950 hover:bg-slate-800 text-slate-300 font-bold py-2 px-1 rounded-xl text-[10px] text-center border border-slate-800/80 flex items-center justify-center space-x-1">
+                                        <i class="fa-solid fa-external-link text-[8px]"></i>
+                                        <span>Открыть оригинал</span>
+                                    </a>
+
+                                    <button onclick="runAIOptimization(${l.id})" class="flex-1 bg-gradient-to-r from-amber-500 to-rose-500 hover:opacity-95 text-white font-bold py-2 px-1 rounded-xl text-[10px] flex items-center justify-center space-x-1 shadow-md shadow-rose-500/5">
+                                        <i id="ai-opt-spinner-${l.id}" class="hidden fa-solid fa-circle-notch animate-spin text-[8px]"></i>
+                                        <span id="ai-opt-btn-text-${l.id}">⚡ ИИ-Оптимизация</span>
+                                    </button>
+                                </div>
+
+                                <!-- Secondary Accordion trigger to show/hide AI improvement outputs -->
+                                <button onclick="toggleAIBox(${l.id})" class="w-full py-1 px-1 flex justify-center items-center space-x-1 text-[9px] text-slate-400 hover:text-slate-200 transition duration-150 mb-1.5 bg-slate-950/30 rounded-lg border border-slate-850/40">
+                                    <span>🎁 Посмотреть ИИ-Оптимизацию</span>
+                                    <i id="ai-box-arrow-${l.id}" class="fa-solid fa-chevron-down text-[7px] transition-transform duration-200"></i>
+                                </button>
+
+                                <!-- COLLAPSIBLE MAIN OPTIMIZATION CARD -->
+                                <div id="ai-opt-box-${l.id}" class="hidden mt-2.5 p-3.5 bg-slate-950 border border-slate-850 rounded-xl space-y-3.5 text-[10px] text-slate-300">
+
+                                    <!-- TAB 1: Copywriting -->
+                                    <div class="space-y-2 border-b border-slate-900 pb-3">
+                                        <div class="flex items-center space-x-1.5">
+                                            <i class="fa-solid fa-wand-magic-sparkles text-amber-400"></i>
+                                            <span class="text-[9px] font-black uppercase text-amber-400 tracking-wider">Копирайтинг (Текст)</span>
+                                        </div>
+                                        <div>
+                                            <span class="text-[7px] text-slate-500 uppercase font-black block mb-1">Улучшенный Заголовок (Title):</span>
+                                            <p class="text-xs text-white font-black leading-snug bg-slate-900/60 p-2.5 rounded-lg border border-slate-850/60">${l.improved_title || 'Запустите оптимизацию для копирайтинга...'}</p>
+                                        </div>
+                                        <div>
+                                            <span class="text-[7px] text-slate-500 uppercase font-black block mb-1">Улучшенное Описание (Description):</span>
+                                            <p class="text-[9px] text-slate-200 leading-relaxed bg-slate-900/60 p-2.5 rounded-lg border border-slate-850/60 font-serif whitespace-pre-wrap">${l.improved_description || 'Запустите оптимизацию для копирайтинга...'}</p>
+                                        </div>
+                                    </div>
+
+                                    <!-- TAB 2: Visual (Photo & Video Storyboard & Decor) -->
+                                    <div class="space-y-2 border-b border-slate-900 pb-3">
+                                        <div class="flex items-center space-x-1.5">
+                                            <i class="fa-solid fa-camera text-rose-400 animate-pulse"></i>
+                                            <span class="text-[9px] font-black uppercase text-rose-400 tracking-wider">Визуальный Агент (Фото + Видео Сценарии)</span>
+                                        </div>
+                                        <p class="text-[9px] text-slate-200 leading-relaxed bg-slate-900/60 p-2.5 rounded-lg border border-slate-850/60 whitespace-pre-wrap font-mono">${l.visual_improvement_ideas || 'Оптимизируйте листинг для генерации фото и видео улучшений...'}</p>
+                                    </div>
+
+                                    <!-- TAB 3: Multi-Agent Logic Trace -->
+                                    <div class="space-y-2.5 pt-1">
+                                        <div class="flex items-center space-x-1.5">
+                                            <i class="fa-solid fa-brain text-sky-400"></i>
+                                            <span class="text-[9px] font-black uppercase text-sky-400 tracking-wider">Цепочка Рассуждений Агентов</span>
+                                        </div>
+
+                                        <!-- Location Agent -->
+                                        <div class="space-y-0.5 border-l border-slate-900 pl-2 ml-1 relative">
+                                            <span class="absolute -left-[4px] top-1.5 w-2 h-2 rounded-full bg-emerald-500 border border-slate-950"></span>
+                                            <div class="flex justify-between items-center text-[8px] font-bold">
+                                                <span class="text-emerald-400">🕵️‍♂️ ИИ-Аналитик Локаций</span>
+                                                <span class="text-[7px] px-1 bg-emerald-500/10 text-emerald-400 rounded-full border border-emerald-500/20">Готово</span>
+                                            </div>
+                                            <p class="text-slate-400 text-[9px] leading-relaxed">${locReason}</p>
+                                        </div>
+
+                                        <!-- Finance Agent -->
+                                        <div class="space-y-0.5 border-l border-slate-900 pl-2 ml-1 relative">
+                                            <span class="absolute -left-[4px] top-1.5 w-2 h-2 rounded-full bg-amber-500 border border-slate-950"></span>
+                                            <div class="flex justify-between items-center text-[8px] font-bold">
+                                                <span class="text-amber-400">💰 ИИ-Финансовый Аудитор</span>
+                                                <span class="text-[7px] px-1 bg-amber-500/10 text-amber-400 rounded-full border border-amber-500/20">Готово</span>
+                                            </div>
+                                            <p class="text-slate-400 text-[9px] leading-relaxed">${finReason}</p>
+                                        </div>
+
+                                        <!-- Video Agent -->
+                                        <div class="space-y-0.5 border-l border-slate-900 pl-2 ml-1 relative">
+                                            <span class="absolute -left-[4px] top-1.5 w-2 h-2 rounded-full bg-rose-500 border border-slate-950"></span>
+                                            <div class="flex justify-between items-center text-[8px] font-bold">
+                                                <span class="text-rose-400">🎬 ИИ-Режиссер Видео</span>
+                                                <span class="text-[7px] px-1 bg-rose-500/10 text-rose-400 rounded-full border border-rose-500/20">Готово</span>
+                                            </div>
+                                            <p class="text-slate-400 text-[9px] leading-relaxed">${vidReason}</p>
+                                        </div>
+
+                                        <!-- Outreach Agent -->
+                                        <div class="space-y-0.5 pl-2 ml-1 relative">
+                                            <span class="absolute -left-[4px] top-1.5 w-2 h-2 rounded-full bg-sky-500 border border-slate-950"></span>
+                                            <div class="flex justify-between items-center text-[8px] font-bold">
+                                                <span class="text-sky-400">✍️ ИИ-Копирайтер</span>
+                                                <span class="text-[7px] px-1 bg-sky-500/10 text-sky-400 rounded-full border border-sky-500/20">Готово</span>
+                                            </div>
+                                            <p class="text-slate-400 text-[9px] leading-relaxed">${copyReason}</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Video Player Section -->
                             ${hasVideo ? `
-                            <div class="px-4 pb-2">
-                                <video controls class="w-full h-44 rounded-xl object-cover bg-black" src="/${l.video_path}"></video>
+                            <div class="px-3.5 pb-3">
+                                <video controls class="w-full h-44 rounded-xl object-cover bg-black shadow-inner" src="/${l.video_path}"></video>
                             </div>
                             ` : `
-                            <div class="px-4 pb-2">
-                                <div class="w-full py-3 bg-slate-800/40 rounded-xl text-center text-slate-500 text-[10px] flex items-center justify-center space-x-1.5">
-                                    <i class="fa-solid fa-video-slash"></i>
-                                    <span>Видео еще не создано</span>
+                            <div class="px-3.5 pb-3">
+                                <div class="w-full py-2.5 bg-slate-950/40 rounded-xl text-center text-slate-600 text-[9px] flex items-center justify-center space-x-1.5 border border-slate-850/60">
+                                    <i class="fa-solid fa-video-slash text-[8px]"></i>
+                                    <span>Вертикальное промо-видео не сгенерировано</span>
                                 </div>
                             </div>
                             `}
 
-                            <!-- MODIFIED OUTREACH ROW WITH EXTRA HIGHLY STABLE REDIRECTION FOR PHONE BROWSERS -->
-                            <div class="bg-slate-900/60 px-4 py-3 border-t border-slate-800 flex space-x-2">
-                                <button onclick="window.open('${l.url}', '_blank')" class="flex-1 bg-slate-800 hover:bg-slate-750 text-white font-bold py-2.5 px-3 rounded-xl text-[10px] text-center transition duration-200">
-                                    Открыть оригинал
-                                </button>
+                            <!-- Pitch Footer Bar -->
+                            <div class="bg-slate-950/60 px-3.5 py-2.5 border-t border-slate-850 flex justify-end items-center">
                                 ${l.status !== 'pitched' ? `
-                                <button onclick="sendPitch(${l.id})" class="flex-1 bg-rose-500 hover:bg-rose-600 text-white font-bold py-2.5 px-3 rounded-xl text-[10px] transition duration-200 flex items-center justify-center space-x-1">
-                                    <i class="fa-solid fa-paper-plane"></i>
+                                <button onclick="sendPitch(${l.id})" class="bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-1.5 px-3 rounded-lg text-[9px] transition duration-200 flex items-center space-x-1">
+                                    <i class="fa-solid fa-paper-plane text-[8px]"></i>
                                     <span>Отправить питч</span>
                                 </button>
                                 ` : `
-                                <button class="flex-1 bg-emerald-600 text-white font-bold py-2.5 px-3 rounded-xl text-[10px] opacity-75 cursor-not-allowed flex items-center justify-center space-x-1">
-                                    <i class="fa-solid fa-check"></i>
-                                    <span>Выслано</span>
+                                <button class="bg-slate-800 text-slate-400 font-bold py-1.5 px-3 rounded-lg text-[9px] opacity-75 cursor-not-allowed flex items-center space-x-1">
+                                    <i class="fa-solid fa-check text-[8px]"></i>
+                                    <span>Выслано владельцу</span>
                                 </button>
                                 `}
                             </div>
@@ -631,13 +617,13 @@
                 });
                 const res = await r.json();
                 if (r.ok) {
-                    alert("Предложение отправлено успешно!");
+                    alert("Предложение успешно выслано!");
                     loadListings();
                 } else {
-                    alert("Ошибка отправки: " + res.detail);
+                    alert("Ошибка: " + res.detail);
                 }
             } catch (e) {
-                alert("Ошибка запроса: " + e);
+                alert("Ошибка соединения: " + e);
             }
         }
 
@@ -645,7 +631,7 @@
             const urlInput = document.getElementById('import-url-input');
             const url = urlInput.value.trim();
             if (!url) {
-                alert("Пожалуйста, введите корректную ссылку!");
+                alert("Пожалуйста, введите ссылку!");
                 return;
             }
 
@@ -659,19 +645,16 @@
                     body: JSON.stringify({ url })
                 });
                 if (r.ok) {
-                    alert("Импорт запущен в фоновом режиме. Аналитика и ИИ-Улучшение будут готовы через 5 секунд!");
+                    alert("Ссылка успешно импортирована! Запущена фоновая ИИ-оптимизация текста и визуала.");
                     urlInput.value = "";
                     setTimeout(() => {
                         loadListings();
-                        if (currentTab === 'logs') {
-                            loadLogs();
-                        }
                     }, 5000);
                 } else {
                     alert("Ошибка импорта!");
                 }
             } catch (e) {
-                alert("Ошибка соединения: " + e);
+                alert("Ошибка: " + e);
             } finally {
                 loader.classList.add('hidden');
             }
@@ -684,21 +667,21 @@
                 const feed = document.getElementById('logs-feed');
 
                 if (logs.length === 0) {
-                    feed.innerHTML = `<span class="text-slate-500">Системные логи пусты...</span>`;
+                    feed.innerHTML = `<span class="text-slate-600">Логи отсутствуют...</span>`;
                     return;
                 }
 
                 feed.innerHTML = logs.map(l => {
-                    let color = 'text-slate-300';
+                    let color = 'text-slate-400';
                     if (l.level === 'SUCCESS') color = 'text-emerald-400 font-bold';
-                    if (l.level === 'ERROR') color = 'text-rose-500 font-bold animate-pulse';
+                    if (l.level === 'ERROR') color = 'text-rose-500 font-bold';
                     if (l.level === 'WARNING') color = 'text-amber-400 font-bold';
 
                     return `
                         <div>
-                            <span class="text-slate-500">[${new Date(l.timestamp).toLocaleTimeString()}]</span>
+                            <span class="text-slate-600">[${new Date(l.timestamp).toLocaleTimeString()}]</span>
                             <span class="${color}">[${l.level}]</span>
-                            <span class="text-slate-200">${l.message}</span>
+                            <span class="text-slate-300">${l.message}</span>
                         </div>
                     `;
                 }).join('');
@@ -713,11 +696,9 @@
             if (!text) return;
 
             const chatFeed = document.getElementById('chat-messages');
-
-            // Add User Message
             chatFeed.innerHTML += `
-                <div class="bg-rose-500 text-white rounded-2xl p-3.5 max-w-[85%] self-end ml-auto">
-                    <p class="text-xs font-semibold mb-0.5 text-rose-100">Вы</p>
+                <div class="bg-rose-500 text-white rounded-xl p-3 max-w-[90%] self-end ml-auto">
+                    <p class="text-[9px] font-bold mb-0.5 text-rose-100 uppercase">Вы</p>
                     <p class="text-xs leading-relaxed">${text}</p>
                 </div>
             `;
@@ -733,11 +714,10 @@
                 });
                 const res = await r.json();
 
-                // Add Agent response
                 chatFeed.innerHTML += `
-                    <div class="bg-slate-800 border border-slate-700 rounded-2xl p-3.5 max-w-[85%]">
-                        <p class="text-xs text-rose-400 font-semibold mb-0.5">ИИ Ко-Фаундер</p>
-                        <p class="text-xs text-slate-100 leading-relaxed">${res.response.replace(/\n/g, '<br>')}</p>
+                    <div class="bg-slate-800/60 border border-slate-800 rounded-xl p-3 max-w-[90%]">
+                        <p class="text-[9px] text-rose-400 font-bold mb-0.5 uppercase">ИИ Ко-Фаундер</p>
+                        <p class="text-xs text-slate-200 leading-relaxed">${res.response.replace(/\n/g, '<br>')}</p>
                     </div>
                 `;
                 chatFeed.scrollTop = chatFeed.scrollHeight;
@@ -746,17 +726,14 @@
             }
         }
 
-        // Periodic Status Checks & Initial Loading
-        setInterval(fetchAgentStatus, 3000);
-        setInterval(loadListings, 10000);
+        setInterval(fetchAgentStatus, 4000);
+        setInterval(loadListings, 12000);
 
-        // Initial setup on window load
         window.onload = () => {
             fetchAgentStatus();
             loadSettings();
             loadListings();
         };
-
     </script>
 </body>
 </html>
