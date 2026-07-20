@@ -4,6 +4,7 @@ from typing import Optional, Dict, List
 from fastapi import FastAPI, HTTPException, Depends, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -188,7 +189,6 @@ def read_root():
     return {"message": "Airbnb AI Agent REST API is online. Serve index.html."}
 
 # Additional custom response
-from fastapi.responses import HTMLResponse
 @app.get("/app", response_class=HTMLResponse)
 def serve_app():
     if os.path.exists("frontend/index.html"):

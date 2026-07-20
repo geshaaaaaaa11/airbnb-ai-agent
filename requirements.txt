@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+moviepy
+playwright
+gTTS
+requests
+sqlalchemy
+python-dotenv
+pillow
