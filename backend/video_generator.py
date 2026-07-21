@@ -22,8 +22,29 @@ os.makedirs("uploads/videos", exist_ok=True)
 os.makedirs("uploads/audio", exist_ok=True)
 
 class VideoGenerator:
+    _font_cache = {}
+
     def __init__(self, openai_api_key: str = ""):
         self.openai_api_key = openai_api_key
+
+    def _get_font(self, font_size: int = 56):
+        """
+        Retrieves a cached font instance or loads and caches it on first use.
+        Performance: Avoids costly repeated file I/O and parsing of font files.
+        """
+        if font_size in self._font_cache:
+            return self._font_cache[font_size]
+
+        try:
+            font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", font_size)
+        except:
+            try:
+                font = ImageFont.truetype("Arial", font_size)
+            except:
+                font = ImageFont.load_default()
+
+        self._font_cache[font_size] = font
+        return font
 
     def generate_script_and_subtitles(self, title: str, host_name: str, location: str) -> List[dict]:
         """
@@ -100,15 +121,8 @@ class VideoGenerator:
         img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
         draw = ImageDraw.Draw(img)
 
-        # Load a default font or draw fallback
-        font_size = 56
-        try:
-            font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", font_size)
-        except:
-            try:
-                font = ImageFont.truetype("Arial", font_size)
-            except:
-                font = ImageFont.load_default()
+        # Performance optimization: Load font from fast cache
+        font = self._get_font(56)
 
         # Let's wrap the text nicely
         words = text.split()
@@ -178,17 +192,22 @@ class VideoGenerator:
                     cropped = img.crop((0, offset, w, offset + new_h))
 
                 resized = cropped.resize((target_w, target_h), Image.Resampling.LANCZOS)
-                processed_img_path = f"uploads/images/processed_{index}_{int(time.time())}.png"
-                resized.save(processed_img_path)
 
-                # Base clip
-                base_clip = ImageClip(processed_img_path).with_duration(duration)
+                # Performance Optimization: Avoid writing processed image to disk and reading it back.
+                # Convert the PIL Image directly to a NumPy array to instantiate ImageClip in memory.
+                resized_np = np.array(resized)
+                base_clip = ImageClip(resized_np).with_duration(duration)
 
-                # Generate subtitle overlay
+                # Performance Optimization: Avoid writing the subtitle image to disk and reading it back.
+                # Explicitly split the RGBA array into RGB image clip and separate normalized alpha mask clip for flawless subtitle transparency.
                 sub_img = self.create_text_image(subtitle_text, target_w, target_h)
-                sub_path = f"uploads/images/sub_{index}_{int(time.time())}.png"
-                sub_img.save(sub_path)
-                sub_clip = ImageClip(sub_path).with_duration(duration).with_position(("center", "center"))
+                rgba_np = np.array(sub_img)
+                rgb_np = rgba_np[:, :, :3]
+                alpha_np = rgba_np[:, :, 3] / 255.0
+
+                sub_clip = ImageClip(rgb_np).with_duration(duration)
+                mask_clip = ImageClip(alpha_np, is_mask=True).with_duration(duration)
+                sub_clip = sub_clip.with_mask(mask_clip).with_position(("center", "center"))
 
                 # Combine image and subtitles
                 composite = CompositeVideoClip([base_clip, sub_clip], size=(target_w, target_h))
