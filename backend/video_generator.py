@@ -22,6 +22,10 @@ os.makedirs("uploads/videos", exist_ok=True)
 os.makedirs("uploads/audio", exist_ok=True)
 
 class VideoGenerator:
+    # Class-level font cache and session to optimize resource loading and network connection pooling
+    _font_cache = {}
+    _session = requests.Session()
+
     def __init__(self, openai_api_key: str = ""):
         self.openai_api_key = openai_api_key
 
@@ -63,13 +67,13 @@ class VideoGenerator:
 
     def download_image(self, url: str, index: int) -> str:
         """
-        Downloads a remote image to a local temp file.
+        Downloads a remote image to a local temp file using a shared requests session.
         """
         try:
             headers = {
                 "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
             }
-            res = requests.get(url, headers=headers, timeout=10)
+            res = self._session.get(url, headers=headers, timeout=10)
             if res.status_code == 200:
                 path = f"uploads/images/temp_{index}_{int(time.time())}.jpg"
                 with open(path, "wb") as f:
@@ -100,15 +104,25 @@ class VideoGenerator:
         img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
         draw = ImageDraw.Draw(img)
 
-        # Load a default font or draw fallback
+        # Load a default font or draw fallback with caching
         font_size = 56
-        try:
-            font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", font_size)
-        except:
+        font_key = ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", font_size)
+        if font_key in self._font_cache:
+            font = self._font_cache[font_key]
+        else:
             try:
-                font = ImageFont.truetype("Arial", font_size)
+                font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", font_size)
+                self._font_cache[font_key] = font
             except:
-                font = ImageFont.load_default()
+                try:
+                    font_key_arial = ("Arial", font_size)
+                    if font_key_arial in self._font_cache:
+                        font = self._font_cache[font_key_arial]
+                    else:
+                        font = ImageFont.truetype("Arial", font_size)
+                        self._font_cache[font_key_arial] = font
+                except:
+                    font = ImageFont.load_default()
 
         # Let's wrap the text nicely
         words = text.split()
@@ -153,7 +167,7 @@ class VideoGenerator:
     def create_video_clip_from_image(self, image_path: str, duration: float, subtitle_text: str, index: int) -> ImageClip:
         """
         Processes listing image, crops to vertical 9:16 aspect ratio, applies panning/zoom simulation,
-        adds custom styled Russian subtitles.
+        adds custom styled Russian subtitles using fast in-memory array manipulation without redundant disk writes.
         """
         target_w = 1080
         target_h = 1920
@@ -178,17 +192,19 @@ class VideoGenerator:
                     cropped = img.crop((0, offset, w, offset + new_h))
 
                 resized = cropped.resize((target_w, target_h), Image.Resampling.LANCZOS)
-                processed_img_path = f"uploads/images/processed_{index}_{int(time.time())}.png"
-                resized.save(processed_img_path)
 
-                # Base clip
-                base_clip = ImageClip(processed_img_path).with_duration(duration)
+                # Convert the base image directly to in-memory numpy array for moviepy to prevent I/O disk bottleneck
+                base_arr = np.array(resized)
+                base_clip = ImageClip(base_arr).with_duration(duration)
 
-                # Generate subtitle overlay
+                # Generate subtitle overlay as an in-memory transparent image
                 sub_img = self.create_text_image(subtitle_text, target_w, target_h)
-                sub_path = f"uploads/images/sub_{index}_{int(time.time())}.png"
-                sub_img.save(sub_path)
-                sub_clip = ImageClip(sub_path).with_duration(duration).with_position(("center", "center"))
+                sub_arr = np.array(sub_img)
+
+                # Create subtitle ImageClip using explicit RGB array and an alpha mask clip to support true transparency
+                sub_rgb_clip = ImageClip(sub_arr[:, :, :3]).with_duration(duration)
+                sub_mask_clip = ImageClip(sub_arr[:, :, 3] / 255.0, is_mask=True).with_duration(duration)
+                sub_clip = sub_rgb_clip.with_mask(sub_mask_clip).with_position(("center", "center"))
 
                 # Combine image and subtitles
                 composite = CompositeVideoClip([base_clip, sub_clip], size=(target_w, target_h))
@@ -221,10 +237,26 @@ class VideoGenerator:
         speech_clips = []
 
         try:
-            # Clean up/download files
+            # Deduplicate image URLs and download them concurrently to avoid redundant slow HTTP network requests
+            unique_urls = list(dict.fromkeys(image_urls))
+            download_map = {}
+            import concurrent.futures
+
+            def fetch_and_map(idx_url_tuple):
+                idx, url = idx_url_tuple
+                local_path = self.download_image(url, idx)
+                return url, local_path
+
+            # Retrieve only unique images in parallel with a thread pool
+            with concurrent.futures.ThreadPoolExecutor(max_workers=min(len(unique_urls), 4)) as executor:
+                results = executor.map(fetch_and_map, enumerate(unique_urls))
+                for url, path in results:
+                    download_map[url] = path
+
+            # Map segments to local images from concurrent downloads
             for i, segment in enumerate(script):
                 img_url = image_urls[i % len(image_urls)]
-                local_img = self.download_image(img_url, i)
+                local_img = download_map.get(img_url, "")
                 if not local_img:
                     # Let's create a solid color background image
                     local_img = f"uploads/images/solid_{i}.png"
