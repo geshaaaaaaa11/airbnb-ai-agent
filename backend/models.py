@@ -47,7 +47,8 @@ class Listing(Base):
     improved_description = Column(Text, nullable=True)
     improvement_status = Column(String, default="pending") # pending, optimized
 
-    created_at = Column(DateTime, default=datetime.utcnow)
+    # Added index=True to speed up DESC order sorting on /api/listings
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     logs = relationship("AgentLog", back_populates="listing", cascade="all, delete-orphan")
@@ -59,12 +60,26 @@ class AgentLog(Base):
     listing_id = Column(Integer, ForeignKey("listings.id"), nullable=True)
     level = Column(String, default="INFO") # INFO, WARNING, ERROR, SUCCESS
     message = Column(Text, nullable=False)
-    timestamp = Column(DateTime, default=datetime.utcnow)
+    # Added index=True to speed up DESC sorting and limiting to 100 on /api/logs
+    timestamp = Column(DateTime, default=datetime.utcnow, index=True)
 
     listing = relationship("Listing", back_populates="logs")
 
 def init_db():
     Base.metadata.create_all(bind=engine)
+
+    # Ensure indexes are explicitly created in the SQLite database to avoid table scans
+    try:
+        conn = engine.raw_connection()
+        cursor = conn.cursor()
+        cursor.execute("CREATE INDEX IF NOT EXISTS ix_listings_created_at ON listings(created_at)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS ix_agent_logs_timestamp ON agent_logs(timestamp)")
+        conn.commit()
+        cursor.close()
+        conn.close()
+    except Exception as e:
+        print(f"Error creating database indexes: {e}")
+
     db = SessionLocal()
 
     # Initialize default settings if they don't exist
