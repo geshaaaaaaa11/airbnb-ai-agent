@@ -1,0 +1,3 @@
+## 2025-02-14 - [Airbnb Promo Video Generator Optimization]
+**Learning:** Video clip generation can be significantly accelerated by shifting subtitle compositing into Pillow (in-memory `Image.alpha_composite`) rather than loading raw images and alpha overlays separately into MoviePy's `CompositeVideoClip` which requires slower frame-by-frame blending. Concurrent image downloads also significantly reduce IO latency.
+**Action:** Always pre-composite text overlays/subtitles directly onto background images using Pillow's fast C-level `alpha_composite` to deliver optimal video rendering performance in MoviePy pipelines.
