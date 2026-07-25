@@ -15,11 +15,28 @@ from moviepy import (
 from moviepy.video.VideoClip import ColorClip
 from PIL import Image, ImageDraw, ImageFont
 import numpy as np
+import concurrent.futures
+import hashlib
 
 # Ensure working directories
 os.makedirs("uploads/images", exist_ok=True)
 os.makedirs("uploads/videos", exist_ok=True)
 os.makedirs("uploads/audio", exist_ok=True)
+
+# Performance Optimization: Font Cache to prevent repeated synchronous disk reads of TTF files
+_FONT_CACHE = {}
+
+def get_cached_font(font_path_or_name: str, size: int):
+    """
+    Caches and returns loaded PIL ImageFonts to avoid repeated file system access.
+    """
+    key = (font_path_or_name, size)
+    if key not in _FONT_CACHE:
+        try:
+            _FONT_CACHE[key] = ImageFont.truetype(font_path_or_name, size)
+        except Exception:
+            _FONT_CACHE[key] = None
+    return _FONT_CACHE[key]
 
 class VideoGenerator:
     def __init__(self, openai_api_key: str = ""):
@@ -61,23 +78,34 @@ class VideoGenerator:
             {"text": f"Бронируйте прямо сейчас у {host_name}!", "duration": 4.0}
         ]
 
-    def download_image(self, url: str, index: int) -> str:
+    def download_image_by_url(self, url: str) -> str:
         """
-        Downloads a remote image to a local temp file.
+        Performance Optimization: Downloads a remote image to a local temp file,
+        using an MD5 hash of the URL to prevent downloading duplicate images.
         """
         try:
+            url_hash = hashlib.md5(url.encode('utf-8')).hexdigest()
+            path = f"uploads/images/temp_{url_hash}.jpg"
+            if os.path.exists(path):
+                return path
             headers = {
                 "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
             }
             res = requests.get(url, headers=headers, timeout=10)
             if res.status_code == 200:
-                path = f"uploads/images/temp_{index}_{int(time.time())}.jpg"
                 with open(path, "wb") as f:
                     f.write(res.content)
                 return path
         except Exception as e:
             print(f"Error downloading image from {url}: {e}")
         return ""
+
+    def download_image(self, url: str, index: int) -> str:
+        """
+        Downloads a remote image to a local temp file.
+        Backward-compatible wrapper around download_image_by_url.
+        """
+        return self.download_image_by_url(url)
 
     def generate_speech(self, text: str, index: int) -> str:
         """
@@ -102,13 +130,15 @@ class VideoGenerator:
 
         # Load a default font or draw fallback
         font_size = 56
-        try:
-            font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", font_size)
-        except:
-            try:
-                font = ImageFont.truetype("Arial", font_size)
-            except:
-                font = ImageFont.load_default()
+
+        # Performance Optimization: Use caching for fast font lookup to avoid repeated disk reads
+        font = None
+        for path in ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "Arial"]:
+            font = get_cached_font(path, font_size)
+            if font is not None:
+                break
+        if font is None:
+            font = ImageFont.load_default()
 
         # Let's wrap the text nicely
         words = text.split()
@@ -154,6 +184,11 @@ class VideoGenerator:
         """
         Processes listing image, crops to vertical 9:16 aspect ratio, applies panning/zoom simulation,
         adds custom styled Russian subtitles.
+
+        Performance Optimization:
+        Pre-composites the subtitle overlay directly onto the background image in-memory using Pillow's fast
+        alpha_composite function, avoiding temporary file reads/writes on disk and bypassing computationally
+        expensive frame-by-frame alpha blending in MoviePy.
         """
         target_w = 1080
         target_h = 1920
@@ -178,21 +213,20 @@ class VideoGenerator:
                     cropped = img.crop((0, offset, w, offset + new_h))
 
                 resized = cropped.resize((target_w, target_h), Image.Resampling.LANCZOS)
-                processed_img_path = f"uploads/images/processed_{index}_{int(time.time())}.png"
-                resized.save(processed_img_path)
+                resized_rgba = resized.convert("RGBA")
 
-                # Base clip
-                base_clip = ImageClip(processed_img_path).with_duration(duration)
-
-                # Generate subtitle overlay
+                # Generate subtitle overlay in-memory
                 sub_img = self.create_text_image(subtitle_text, target_w, target_h)
-                sub_path = f"uploads/images/sub_{index}_{int(time.time())}.png"
-                sub_img.save(sub_path)
-                sub_clip = ImageClip(sub_path).with_duration(duration).with_position(("center", "center"))
 
-                # Combine image and subtitles
-                composite = CompositeVideoClip([base_clip, sub_clip], size=(target_w, target_h))
-                return composite
+                # Pre-composite the overlay directly on the background image using Pillow's fast C-level alpha composite
+                composited_rgba = Image.alpha_composite(resized_rgba, sub_img)
+
+                # Convert to RGB and then directly to a NumPy array for MoviePy's ImageClip
+                composited_rgb = composited_rgba.convert("RGB")
+                img_array = np.array(composited_rgb)
+
+                # Return the fast-rendering static ImageClip loaded directly from memory
+                return ImageClip(img_array).with_duration(duration)
         except Exception as e:
             print(f"Error creating video clip from image: {e}")
             # Fallback color clip
@@ -217,24 +251,43 @@ class VideoGenerator:
                 "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=800"
             ]
 
+        # Performance Optimization: Deduplicate required image URLs and download them concurrently
+        # using concurrent.futures.ThreadPoolExecutor, reducing I/O latency.
+        unique_urls = list(set(image_urls[i % len(image_urls)] for i in range(len(script))))
+        url_to_local_path = {}
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(len(unique_urls), 4)) as executor:
+            future_to_url = {executor.submit(self.download_image_by_url, url): url for url in unique_urls}
+            for future in concurrent.futures.as_completed(future_to_url):
+                url = future_to_url[future]
+                try:
+                    local_path = future.result()
+                    if local_path:
+                        url_to_local_path[url] = local_path
+                except Exception as exc:
+                    print(f"URL {url} generated an exception during download: {exc}")
+
         clips = []
         speech_clips = []
 
         try:
-            # Clean up/download files
+            # Process files using the downloaded local paths
             for i, segment in enumerate(script):
                 img_url = image_urls[i % len(image_urls)]
-                local_img = self.download_image(img_url, i)
+                local_img = url_to_local_path.get(img_url, "")
+                if not local_img:
+                    local_img = self.download_image(img_url, i)
                 if not local_img:
                     # Let's create a solid color background image
                     local_img = f"uploads/images/solid_{i}.png"
-                    img = Image.new("RGB", (1080, 1920), color=(18, 18, 18))
-                    img.save(local_img)
+                    if not os.path.exists(local_img):
+                        img = Image.new("RGB", (1080, 1920), color=(18, 18, 18))
+                        img.save(local_img)
 
                 segment_duration = segment.get("duration", 3.5)
                 sub_text = segment.get("text", "")
 
-                # Create the Video Clip with subtitles
+                # Create the Video Clip with pre-composited subtitles directly from memory
                 clip = self.create_video_clip_from_image(local_img, segment_duration, sub_text, i)
 
                 # Generate Speech TTS
