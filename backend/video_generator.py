@@ -21,6 +21,9 @@ os.makedirs("uploads/images", exist_ok=True)
 os.makedirs("uploads/videos", exist_ok=True)
 os.makedirs("uploads/audio", exist_ok=True)
 
+# In-memory font caching dictionary
+_FONT_CACHE = {}
+
 class VideoGenerator:
     def __init__(self, openai_api_key: str = ""):
         self.openai_api_key = openai_api_key
@@ -100,15 +103,18 @@ class VideoGenerator:
         img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
         draw = ImageDraw.Draw(img)
 
-        # Load a default font or draw fallback
+        # Load a default font or draw fallback (utilizing global in-memory cache)
         font_size = 56
-        try:
-            font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", font_size)
-        except:
+        font = _FONT_CACHE.get(font_size)
+        if font is None:
             try:
-                font = ImageFont.truetype("Arial", font_size)
+                font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", font_size)
             except:
-                font = ImageFont.load_default()
+                try:
+                    font = ImageFont.truetype("Arial", font_size)
+                except:
+                    font = ImageFont.load_default()
+            _FONT_CACHE[font_size] = font
 
         # Let's wrap the text nicely
         words = text.split()
@@ -152,8 +158,9 @@ class VideoGenerator:
 
     def create_video_clip_from_image(self, image_path: str, duration: float, subtitle_text: str, index: int) -> ImageClip:
         """
-        Processes listing image, crops to vertical 9:16 aspect ratio, applies panning/zoom simulation,
-        adds custom styled Russian subtitles.
+        Processes listing image, crops to vertical 9:16 aspect ratio, pre-composites subtitles
+        directly onto the image to avoid expensive MoviePy composition, and loads into an in-memory
+        ImageClip via a NumPy array.
         """
         target_w = 1080
         target_h = 1920
@@ -178,21 +185,20 @@ class VideoGenerator:
                     cropped = img.crop((0, offset, w, offset + new_h))
 
                 resized = cropped.resize((target_w, target_h), Image.Resampling.LANCZOS)
-                processed_img_path = f"uploads/images/processed_{index}_{int(time.time())}.png"
-                resized.save(processed_img_path)
-
-                # Base clip
-                base_clip = ImageClip(processed_img_path).with_duration(duration)
 
                 # Generate subtitle overlay
                 sub_img = self.create_text_image(subtitle_text, target_w, target_h)
-                sub_path = f"uploads/images/sub_{index}_{int(time.time())}.png"
-                sub_img.save(sub_path)
-                sub_clip = ImageClip(sub_path).with_duration(duration).with_position(("center", "center"))
 
-                # Combine image and subtitles
-                composite = CompositeVideoClip([base_clip, sub_clip], size=(target_w, target_h))
-                return composite
+                # Pre-composite the subtitle overlay directly onto the listing image with Pillow
+                # This avoids all intermediate disk writes/reads of temporary images and bypasses MoviePy alpha blending
+                resized_rgba = resized.convert("RGBA")
+                final_img = Image.alpha_composite(resized_rgba, sub_img)
+
+                # Convert the final composite to a NumPy RGB array
+                numpy_array = np.array(final_img.convert("RGB"))
+
+                # Create the ImageClip directly from the NumPy array
+                return ImageClip(numpy_array).with_duration(duration)
         except Exception as e:
             print(f"Error creating video clip from image: {e}")
             # Fallback color clip
@@ -217,19 +223,46 @@ class VideoGenerator:
                 "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=800"
             ]
 
+        # Determine needed URLs and deduplicate while keeping order
+        needed_urls = []
+        for i in range(len(script)):
+            needed_urls.append(image_urls[i % len(image_urls)])
+
+        unique_urls = []
+        seen = set()
+        for url in needed_urls:
+            if url not in seen:
+                seen.add(url)
+                unique_urls.append(url)
+
+        # Download unique images concurrently with ThreadPoolExecutor
+        url_to_path = {}
+        import concurrent.futures
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(len(unique_urls), 4)) as executor:
+            future_to_url = {executor.submit(self.download_image, url, idx): url for idx, url in enumerate(unique_urls)}
+            for future in concurrent.futures.as_completed(future_to_url):
+                url = future_to_url[future]
+                try:
+                    path = future.result()
+                    if path:
+                        url_to_path[url] = path
+                except Exception as e:
+                    print(f"Error downloading {url} concurrently: {e}")
+
         clips = []
         speech_clips = []
 
         try:
-            # Clean up/download files
+            # Process and build clips
             for i, segment in enumerate(script):
                 img_url = image_urls[i % len(image_urls)]
-                local_img = self.download_image(img_url, i)
+                local_img = url_to_path.get(img_url, "")
                 if not local_img:
                     # Let's create a solid color background image
                     local_img = f"uploads/images/solid_{i}.png"
-                    img = Image.new("RGB", (1080, 1920), color=(18, 18, 18))
-                    img.save(local_img)
+                    if not os.path.exists(local_img):
+                        img = Image.new("RGB", (1080, 1920), color=(18, 18, 18))
+                        img.save(local_img)
 
                 segment_duration = segment.get("duration", 3.5)
                 sub_text = segment.get("text", "")
