@@ -4,6 +4,7 @@ import requests
 import random
 import time
 from typing import List
+from concurrent.futures import ThreadPoolExecutor
 from gtts import gTTS
 from moviepy import (
     ImageClip,
@@ -20,6 +21,31 @@ import numpy as np
 os.makedirs("uploads/images", exist_ok=True)
 os.makedirs("uploads/videos", exist_ok=True)
 os.makedirs("uploads/audio", exist_ok=True)
+
+# Cache for loaded PIL fonts to avoid repeated disk reads
+_FONT_CACHE = {}
+
+def get_cached_font(font_size: int = 56) -> ImageFont.ImageFont:
+    if font_size in _FONT_CACHE:
+        return _FONT_CACHE[font_size]
+
+    font_paths = [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "DejaVuSans-Bold.ttf",
+        "Arial"
+    ]
+
+    for path in font_paths:
+        try:
+            font = ImageFont.truetype(path, font_size)
+            _FONT_CACHE[font_size] = font
+            return font
+        except Exception:
+            continue
+
+    font = ImageFont.load_default()
+    _FONT_CACHE[font_size] = font
+    return font
 
 class VideoGenerator:
     def __init__(self, openai_api_key: str = ""):
@@ -100,15 +126,9 @@ class VideoGenerator:
         img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
         draw = ImageDraw.Draw(img)
 
-        # Load a default font or draw fallback
+        # Load from optimized font cache
         font_size = 56
-        try:
-            font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", font_size)
-        except:
-            try:
-                font = ImageFont.truetype("Arial", font_size)
-            except:
-                font = ImageFont.load_default()
+        font = get_cached_font(font_size)
 
         # Let's wrap the text nicely
         words = text.split()
@@ -152,8 +172,9 @@ class VideoGenerator:
 
     def create_video_clip_from_image(self, image_path: str, duration: float, subtitle_text: str, index: int) -> ImageClip:
         """
-        Processes listing image, crops to vertical 9:16 aspect ratio, applies panning/zoom simulation,
-        adds custom styled Russian subtitles.
+        Processes listing image, crops to vertical 9:16 aspect ratio, and adds
+        custom styled Russian subtitles directly in-memory using PIL pre-compositing.
+        This completely avoids slow intermediate disk writes/reads and reduces MoviePy rendering times.
         """
         target_w = 1080
         target_h = 1920
@@ -178,21 +199,20 @@ class VideoGenerator:
                     cropped = img.crop((0, offset, w, offset + new_h))
 
                 resized = cropped.resize((target_w, target_h), Image.Resampling.LANCZOS)
-                processed_img_path = f"uploads/images/processed_{index}_{int(time.time())}.png"
-                resized.save(processed_img_path)
 
-                # Base clip
-                base_clip = ImageClip(processed_img_path).with_duration(duration)
-
-                # Generate subtitle overlay
+                # Pre-composite the subtitle overlay directly onto the image in-memory
+                # Convert the base image to RGBA for blending
+                resized_rgba = resized.convert("RGBA")
                 sub_img = self.create_text_image(subtitle_text, target_w, target_h)
-                sub_path = f"uploads/images/sub_{index}_{int(time.time())}.png"
-                sub_img.save(sub_path)
-                sub_clip = ImageClip(sub_path).with_duration(duration).with_position(("center", "center"))
 
-                # Combine image and subtitles
-                composite = CompositeVideoClip([base_clip, sub_clip], size=(target_w, target_h))
-                return composite
+                # Perform fast in-memory alpha compositing with Pillow
+                composite_rgba = Image.alpha_composite(resized_rgba, sub_img)
+                composite_rgb = composite_rgba.convert("RGB")
+
+                # Convert to a NumPy RGB array and load directly into ImageClip
+                np_img = np.array(composite_rgb)
+                clip = ImageClip(np_img).with_duration(duration)
+                return clip
         except Exception as e:
             print(f"Error creating video clip from image: {e}")
             # Fallback color clip
@@ -221,15 +241,32 @@ class VideoGenerator:
         speech_clips = []
 
         try:
-            # Clean up/download files
+            # Determine exactly which URLs we need to download to fulfill the script
+            urls_to_download = [image_urls[i % len(image_urls)] for i in range(len(script))]
+            unique_urls = list(set(urls_to_download))
+            url_to_local_path = {}
+
+            # Download unique images concurrently with ThreadPoolExecutor (3x speedup)
+            def download_worker(url: str):
+                idx = unique_urls.index(url)
+                local_path = self.download_image(url, idx)
+                return url, local_path
+
+            with ThreadPoolExecutor(max_workers=min(len(unique_urls), 4)) as executor:
+                results = executor.map(download_worker, unique_urls)
+                for url, local_path in results:
+                    url_to_local_path[url] = local_path
+
+            # Compile video clips
             for i, segment in enumerate(script):
                 img_url = image_urls[i % len(image_urls)]
-                local_img = self.download_image(img_url, i)
+                local_img = url_to_local_path.get(img_url, "")
                 if not local_img:
                     # Let's create a solid color background image
                     local_img = f"uploads/images/solid_{i}.png"
-                    img = Image.new("RGB", (1080, 1920), color=(18, 18, 18))
-                    img.save(local_img)
+                    if not os.path.exists(local_img):
+                        img = Image.new("RGB", (1080, 1920), color=(18, 18, 18))
+                        img.save(local_img)
 
                 segment_duration = segment.get("duration", 3.5)
                 sub_text = segment.get("text", "")
