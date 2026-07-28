@@ -1,6 +1,6 @@
 import os
 from datetime import datetime
-from sqlalchemy import create_engine, Column, Integer, String, Text, Boolean, Float, DateTime, ForeignKey
+from sqlalchemy import create_engine, Column, Integer, String, Text, Boolean, Float, DateTime, ForeignKey, Index
 from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 
 DATABASE_URL = "sqlite:///db/database.db"
@@ -52,6 +52,11 @@ class Listing(Base):
 
     logs = relationship("AgentLog", back_populates="listing", cascade="all, delete-orphan")
 
+    # Added performance index to prevent scanning tables and using temporary sorting b-trees
+    __table_args__ = (
+        Index("ix_listings_created_at", "created_at"),
+    )
+
 class AgentLog(Base):
     __tablename__ = "agent_logs"
 
@@ -62,6 +67,11 @@ class AgentLog(Base):
     timestamp = Column(DateTime, default=datetime.utcnow)
 
     listing = relationship("Listing", back_populates="logs")
+
+    # Added performance index to prevent scanning tables and using temporary sorting b-trees
+    __table_args__ = (
+        Index("ix_agent_logs_timestamp", "timestamp"),
+    )
 
 def init_db():
     Base.metadata.create_all(bind=engine)
