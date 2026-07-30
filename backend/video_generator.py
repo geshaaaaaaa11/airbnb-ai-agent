@@ -24,6 +24,7 @@ os.makedirs("uploads/audio", exist_ok=True)
 class VideoGenerator:
     def __init__(self, openai_api_key: str = ""):
         self.openai_api_key = openai_api_key
+        self._font = None
 
     def generate_script_and_subtitles(self, title: str, host_name: str, location: str) -> List[dict]:
         """
@@ -100,15 +101,18 @@ class VideoGenerator:
         img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
         draw = ImageDraw.Draw(img)
 
-        # Load a default font or draw fallback
-        font_size = 56
-        try:
-            font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", font_size)
-        except:
-            try:
-                font = ImageFont.truetype("Arial", font_size)
-            except:
-                font = ImageFont.load_default()
+        # Load a default font or draw fallback (cached for efficiency)
+        if not hasattr(self, "_font") or self._font is None:
+            font_size = 56
+            for path in ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "Arial"]:
+                try:
+                    self._font = ImageFont.truetype(path, font_size)
+                    break
+                except Exception:
+                    pass
+            if self._font is None:
+                self._font = ImageFont.load_default()
+        font = self._font
 
         # Let's wrap the text nicely
         words = text.split()
@@ -153,7 +157,7 @@ class VideoGenerator:
     def create_video_clip_from_image(self, image_path: str, duration: float, subtitle_text: str, index: int) -> ImageClip:
         """
         Processes listing image, crops to vertical 9:16 aspect ratio, applies panning/zoom simulation,
-        adds custom styled Russian subtitles.
+        adds custom styled Russian subtitles. All compositing is done in-memory.
         """
         target_w = 1080
         target_h = 1920
@@ -178,21 +182,25 @@ class VideoGenerator:
                     cropped = img.crop((0, offset, w, offset + new_h))
 
                 resized = cropped.resize((target_w, target_h), Image.Resampling.LANCZOS)
-                processed_img_path = f"uploads/images/processed_{index}_{int(time.time())}.png"
-                resized.save(processed_img_path)
 
-                # Base clip
-                base_clip = ImageClip(processed_img_path).with_duration(duration)
+                # Convert base image to RGBA
+                resized_rgba = resized.convert("RGBA")
 
-                # Generate subtitle overlay
+                # Generate subtitle overlay (RGBA)
                 sub_img = self.create_text_image(subtitle_text, target_w, target_h)
-                sub_path = f"uploads/images/sub_{index}_{int(time.time())}.png"
-                sub_img.save(sub_path)
-                sub_clip = ImageClip(sub_path).with_duration(duration).with_position(("center", "center"))
 
-                # Combine image and subtitles
-                composite = CompositeVideoClip([base_clip, sub_clip], size=(target_w, target_h))
-                return composite
+                # Composite the overlay directly onto the base image in-memory using Pillow
+                composited_img = Image.alpha_composite(resized_rgba, sub_img)
+
+                # Convert back to RGB for moviepy compatibility
+                final_rgb = composited_img.convert("RGB")
+
+                # Convert the Pillow image to a NumPy RGB array
+                img_array = np.array(final_rgb)
+
+                # Construct ImageClip directly with the NumPy array
+                base_clip = ImageClip(img_array).with_duration(duration)
+                return base_clip
         except Exception as e:
             print(f"Error creating video clip from image: {e}")
             # Fallback color clip
