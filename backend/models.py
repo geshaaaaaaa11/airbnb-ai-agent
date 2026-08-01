@@ -47,7 +47,8 @@ class Listing(Base):
     improved_description = Column(Text, nullable=True)
     improvement_status = Column(String, default="pending") # pending, optimized
 
-    created_at = Column(DateTime, default=datetime.utcnow)
+    # Added index=True to optimize SELECT * FROM listings ORDER BY created_at DESC queries
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     logs = relationship("AgentLog", back_populates="listing", cascade="all, delete-orphan")
@@ -59,7 +60,8 @@ class AgentLog(Base):
     listing_id = Column(Integer, ForeignKey("listings.id"), nullable=True)
     level = Column(String, default="INFO") # INFO, WARNING, ERROR, SUCCESS
     message = Column(Text, nullable=False)
-    timestamp = Column(DateTime, default=datetime.utcnow)
+    # Added index=True to optimize SELECT * FROM agent_logs ORDER BY timestamp DESC LIMIT 100 queries
+    timestamp = Column(DateTime, default=datetime.utcnow, index=True)
 
     listing = relationship("Listing", back_populates="logs")
 
