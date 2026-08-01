@@ -1,0 +1,3 @@
+## 2024-08-01 - [Database Indexing for Sorting Optimization]
+**Learning:** Found that common listing and log table queries (`SELECT * FROM listings ORDER BY created_at DESC` and `SELECT * FROM agent_logs ORDER BY timestamp DESC LIMIT 100`) were performing full table scans and using temporary sorting trees (B-trees). By adding explicit database indexes to these columns in SQLAlchemy (`index=True`), SQLite avoids the table scan and sorts directly using the index.
+**Action:** Always check the query plan via `EXPLAIN QUERY PLAN` for sorted or filtered queries in SQLite to ensure proper indexes are defined.
