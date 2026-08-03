@@ -21,6 +21,21 @@ os.makedirs("uploads/images", exist_ok=True)
 os.makedirs("uploads/videos", exist_ok=True)
 os.makedirs("uploads/audio", exist_ok=True)
 
+# Cache loaded font to avoid expensive disk/system font loading repeatedly.
+_FONT_CACHE = {}
+
+def get_cached_font(font_size: int = 56) -> ImageFont.ImageFont:
+    if font_size not in _FONT_CACHE:
+        try:
+            font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", font_size)
+        except Exception:
+            try:
+                font = ImageFont.truetype("Arial", font_size)
+            except Exception:
+                font = ImageFont.load_default()
+        _FONT_CACHE[font_size] = font
+    return _FONT_CACHE[font_size]
+
 class VideoGenerator:
     def __init__(self, openai_api_key: str = ""):
         self.openai_api_key = openai_api_key
@@ -92,25 +107,29 @@ class VideoGenerator:
             print(f"Error generating Speech: {e}")
             return ""
 
-    def create_text_image(self, text: str, width: int = 1080, height: int = 1920) -> Image.Image:
+    def pre_composite_subtitles(self, base_image: Image.Image, text: str) -> Image.Image:
         """
-        Creates a transparent overlay image with beautifully styled Russian subtitles
-        suitable for vertical 9:16 mobile videos.
+        Pre-composites beautifully styled Russian subtitles directly onto the base listing image in-memory.
+        This completely eliminates:
+          1. Generating/saving a separate transparent subtitle overlay image to disk.
+          2. The costly alpha-blending and file operations associated with overlaying in MoviePy.
         """
-        img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-        draw = ImageDraw.Draw(img)
+        width, height = base_image.size
 
-        # Load a default font or draw fallback
+        # Ensure base image is RGBA for blending drawing layers
+        if base_image.mode != "RGBA":
+            img = base_image.convert("RGBA")
+        else:
+            img = base_image.copy()
+
+        # Create transparent draw layer
+        draw_layer = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(draw_layer)
+
         font_size = 56
-        try:
-            font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", font_size)
-        except:
-            try:
-                font = ImageFont.truetype("Arial", font_size)
-            except:
-                font = ImageFont.load_default()
+        font = get_cached_font(font_size)
 
-        # Let's wrap the text nicely
+        # Wrap text nicely
         words = text.split()
         lines = []
         current_line = []
@@ -122,8 +141,6 @@ class VideoGenerator:
                 current_line.append(word)
         if current_line:
             lines.append(" ".join(current_line))
-
-        full_text = "\n".join(lines)
 
         # Draw background banner at the bottom third of the vertical screen
         banner_height = len(lines) * 80 + 40
@@ -138,28 +155,30 @@ class VideoGenerator:
         # Draw Text with beautiful shadow/border
         text_y = banner_y + 20
         for line in lines:
-            # Simple text alignment using draw.text
             text_x = int((width - len(line) * 28) / 2) # simplified centering
-            if text_x < 60: text_x = 60
+            if text_x < 60:
+                text_x = 60
 
             # Draw shadow
             draw.text((text_x + 3, text_y + 3), line, fill=(0, 0, 0, 255), font=font)
-            # Draw white main text
-            draw.text((text_x, text_y), line, fill=(255, 235, 59, 255), font=font) # Beautiful Gold/Yellow
+            # Draw white main text in Gold/Yellow
+            draw.text((text_x, text_y), line, fill=(255, 235, 59, 255), font=font)
             text_y += 75
 
-        return img
+        # Alpha composite the drawing layer directly onto the base listing image in-memory
+        composited = Image.alpha_composite(img, draw_layer)
+        return composited
 
     def create_video_clip_from_image(self, image_path: str, duration: float, subtitle_text: str, index: int) -> ImageClip:
         """
-        Processes listing image, crops to vertical 9:16 aspect ratio, applies panning/zoom simulation,
-        adds custom styled Russian subtitles.
+        Processes listing image, crops to vertical 9:16 aspect ratio, pre-composites subtitles in-memory,
+        and directly creates an ImageClip using an in-memory NumPy RGB array.
+        This optimizes rendering speed by avoiding multiple redundant file writes/reads.
         """
         target_w = 1080
         target_h = 1920
 
         try:
-            # Crop/Resize image to vertical 9:16
             with Image.open(image_path) as img:
                 # Calculate coordinates for central crop to 9:16 ratio
                 w, h = img.size
@@ -178,21 +197,18 @@ class VideoGenerator:
                     cropped = img.crop((0, offset, w, offset + new_h))
 
                 resized = cropped.resize((target_w, target_h), Image.Resampling.LANCZOS)
-                processed_img_path = f"uploads/images/processed_{index}_{int(time.time())}.png"
-                resized.save(processed_img_path)
 
-                # Base clip
-                base_clip = ImageClip(processed_img_path).with_duration(duration)
+                # Pre-composite the subtitles onto the cropped and resized image in-memory
+                final_img_rgba = self.pre_composite_subtitles(resized, subtitle_text)
 
-                # Generate subtitle overlay
-                sub_img = self.create_text_image(subtitle_text, target_w, target_h)
-                sub_path = f"uploads/images/sub_{index}_{int(time.time())}.png"
-                sub_img.save(sub_path)
-                sub_clip = ImageClip(sub_path).with_duration(duration).with_position(("center", "center"))
+                # Convert RGBA to RGB numpy array for MoviePy (avoids writing intermediate images to disk!)
+                final_img_rgb = final_img_rgba.convert("RGB")
+                img_array = np.array(final_img_rgb)
 
-                # Combine image and subtitles
-                composite = CompositeVideoClip([base_clip, sub_clip], size=(target_w, target_h))
-                return composite
+                # Directly initialize ImageClip using the NumPy array!
+                base_clip = ImageClip(img_array).with_duration(duration)
+                return base_clip
+
         except Exception as e:
             print(f"Error creating video clip from image: {e}")
             # Fallback color clip
@@ -206,7 +222,15 @@ class VideoGenerator:
         print(f"Starting vertical promo video generation for listing: {title}")
 
         script = self.generate_script_and_subtitles(title, host_name, location)
-        image_urls = [u.strip() for u in image_urls_str.split(",") if u.strip()]
+
+        # Deduplicate and clean URLs to avoid downloading the same image multiple times
+        seen = set()
+        image_urls = []
+        for u in image_urls_str.split(","):
+            u_stripped = u.strip()
+            if u_stripped and u_stripped not in seen:
+                seen.add(u_stripped)
+                image_urls.append(u_stripped)
 
         # Default scenic images if listing has no images
         if not image_urls:
@@ -221,10 +245,30 @@ class VideoGenerator:
         speech_clips = []
 
         try:
+            # ⚡ OPTIMIZATION: Concurrently download all unique images
+            from concurrent.futures import ThreadPoolExecutor
+            max_workers = max(1, len(image_urls))
+            downloaded_images = [None] * len(image_urls)
+
+            def download_task(url, index):
+                try:
+                    return self.download_image(url, index)
+                except Exception as e:
+                    print(f"Concurrency error downloading image: {e}")
+                    return ""
+
+            with ThreadPoolExecutor(max_workers=max_workers) as executor:
+                futures = {executor.submit(download_task, url, idx): idx for idx, url in enumerate(image_urls)}
+                for future in futures:
+                    idx = futures[future]
+                    downloaded_images[idx] = future.result()
+
             # Clean up/download files
             for i, segment in enumerate(script):
-                img_url = image_urls[i % len(image_urls)]
-                local_img = self.download_image(img_url, i)
+                # Retrieve from pre-downloaded list (or fallback)
+                img_idx = i % len(downloaded_images)
+                local_img = downloaded_images[img_idx] if img_idx < len(downloaded_images) else None
+
                 if not local_img:
                     # Let's create a solid color background image
                     local_img = f"uploads/images/solid_{i}.png"
@@ -234,7 +278,7 @@ class VideoGenerator:
                 segment_duration = segment.get("duration", 3.5)
                 sub_text = segment.get("text", "")
 
-                # Create the Video Clip with subtitles
+                # Create the Video Clip with subtitles (all optimized, in-memory)
                 clip = self.create_video_clip_from_image(local_img, segment_duration, sub_text, i)
 
                 # Generate Speech TTS
