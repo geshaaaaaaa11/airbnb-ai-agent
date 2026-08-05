@@ -22,6 +22,8 @@ os.makedirs("uploads/videos", exist_ok=True)
 os.makedirs("uploads/audio", exist_ok=True)
 
 class VideoGenerator:
+    _font_cache = {}
+
     def __init__(self, openai_api_key: str = ""):
         self.openai_api_key = openai_api_key
 
@@ -102,13 +104,18 @@ class VideoGenerator:
 
         # Load a default font or draw fallback
         font_size = 56
-        try:
-            font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", font_size)
-        except:
+        font_key = f"dejavu_{font_size}"
+        if font_key in self._font_cache:
+            font = self._font_cache[font_key]
+        else:
             try:
-                font = ImageFont.truetype("Arial", font_size)
+                font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", font_size)
             except:
-                font = ImageFont.load_default()
+                try:
+                    font = ImageFont.truetype("Arial", font_size)
+                except:
+                    font = ImageFont.load_default()
+            self._font_cache[font_key] = font
 
         # Let's wrap the text nicely
         words = text.split()
@@ -178,21 +185,21 @@ class VideoGenerator:
                     cropped = img.crop((0, offset, w, offset + new_h))
 
                 resized = cropped.resize((target_w, target_h), Image.Resampling.LANCZOS)
-                processed_img_path = f"uploads/images/processed_{index}_{int(time.time())}.png"
-                resized.save(processed_img_path)
-
-                # Base clip
-                base_clip = ImageClip(processed_img_path).with_duration(duration)
 
                 # Generate subtitle overlay
                 sub_img = self.create_text_image(subtitle_text, target_w, target_h)
-                sub_path = f"uploads/images/sub_{index}_{int(time.time())}.png"
-                sub_img.save(sub_path)
-                sub_clip = ImageClip(sub_path).with_duration(duration).with_position(("center", "center"))
 
-                # Combine image and subtitles
-                composite = CompositeVideoClip([base_clip, sub_clip], size=(target_w, target_h))
-                return composite
+                # Convert resized to RGBA to blend in-memory with sub_img
+                if resized.mode != "RGBA":
+                    resized = resized.convert("RGBA")
+
+                # Composite subtitle overlay directly onto listing image
+                composited = Image.alpha_composite(resized, sub_img)
+                composited_rgb = composited.convert("RGB")
+
+                # Create the Video Clip directly from the in-memory NumPy RGB array to avoid intermediate disk I/O
+                clip = ImageClip(np.array(composited_rgb)).with_duration(duration)
+                return clip
         except Exception as e:
             print(f"Error creating video clip from image: {e}")
             # Fallback color clip
