@@ -24,6 +24,20 @@ os.makedirs("uploads/audio", exist_ok=True)
 class VideoGenerator:
     def __init__(self, openai_api_key: str = ""):
         self.openai_api_key = openai_api_key
+        self._font_cache = {}
+
+    def get_font(self, font_size: int = 56):
+        """Loads and caches fonts to prevent redundant disk I/O."""
+        if font_size not in self._font_cache:
+            try:
+                font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", font_size)
+            except:
+                try:
+                    font = ImageFont.truetype("Arial", font_size)
+                except:
+                    font = ImageFont.load_default()
+            self._font_cache[font_size] = font
+        return self._font_cache[font_size]
 
     def generate_script_and_subtitles(self, title: str, host_name: str, location: str) -> List[dict]:
         """
@@ -100,15 +114,9 @@ class VideoGenerator:
         img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
         draw = ImageDraw.Draw(img)
 
-        # Load a default font or draw fallback
+        # Load a default font or draw fallback from cache
         font_size = 56
-        try:
-            font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", font_size)
-        except:
-            try:
-                font = ImageFont.truetype("Arial", font_size)
-            except:
-                font = ImageFont.load_default()
+        font = self.get_font(font_size)
 
         # Let's wrap the text nicely
         words = text.split()
@@ -152,8 +160,9 @@ class VideoGenerator:
 
     def create_video_clip_from_image(self, image_path: str, duration: float, subtitle_text: str, index: int) -> ImageClip:
         """
-        Processes listing image, crops to vertical 9:16 aspect ratio, applies panning/zoom simulation,
-        adds custom styled Russian subtitles.
+        Processes listing image, crops to vertical 9:16 aspect ratio,
+        adds custom styled Russian subtitles directly via in-memory Pillow compositing and returns an ImageClip.
+        This avoids disk writes/reads of intermediate files and bypasses MoviePy alpha blending.
         """
         target_w = 1080
         target_h = 1920
@@ -177,22 +186,20 @@ class VideoGenerator:
                     offset = (h - new_h) // 2
                     cropped = img.crop((0, offset, w, offset + new_h))
 
-                resized = cropped.resize((target_w, target_h), Image.Resampling.LANCZOS)
-                processed_img_path = f"uploads/images/processed_{index}_{int(time.time())}.png"
-                resized.save(processed_img_path)
-
-                # Base clip
-                base_clip = ImageClip(processed_img_path).with_duration(duration)
+                resized = cropped.resize((target_w, target_h), Image.Resampling.LANCZOS).convert("RGBA")
 
                 # Generate subtitle overlay
                 sub_img = self.create_text_image(subtitle_text, target_w, target_h)
-                sub_path = f"uploads/images/sub_{index}_{int(time.time())}.png"
-                sub_img.save(sub_path)
-                sub_clip = ImageClip(sub_path).with_duration(duration).with_position(("center", "center"))
 
-                # Combine image and subtitles
-                composite = CompositeVideoClip([base_clip, sub_clip], size=(target_w, target_h))
-                return composite
+                # Composite the subtitle directly on top of the listing image in memory
+                composited_img = Image.alpha_composite(resized, sub_img).convert("RGB")
+
+                # Convert to NumPy array for MoviePy (zero disk writes/reads for intermediates)
+                img_array = np.array(composited_img)
+
+                # Construct ImageClip directly from in-memory array
+                clip = ImageClip(img_array).with_duration(duration)
+                return clip
         except Exception as e:
             print(f"Error creating video clip from image: {e}")
             # Fallback color clip
