@@ -10,7 +10,7 @@ from moviepy import (
     AudioFileClip,
     CompositeVideoClip,
     VideoClip,
-    concatenate_videoclips
+    concatenate_videoclips,
 )
 from moviepy.video.VideoClip import ColorClip
 from PIL import Image, ImageDraw, ImageFont
@@ -21,11 +21,28 @@ os.makedirs("uploads/images", exist_ok=True)
 os.makedirs("uploads/videos", exist_ok=True)
 os.makedirs("uploads/audio", exist_ok=True)
 
+
 class VideoGenerator:
+    _font_cache = None
+
     def __init__(self, openai_api_key: str = ""):
         self.openai_api_key = openai_api_key
+        # Cache font loading at initialization to avoid repeated disk reads
+        if VideoGenerator._font_cache is None:
+            font_size = 56
+            try:
+                VideoGenerator._font_cache = ImageFont.truetype(
+                    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", font_size
+                )
+            except Exception:
+                try:
+                    VideoGenerator._font_cache = ImageFont.truetype("Arial", font_size)
+                except Exception:
+                    VideoGenerator._font_cache = ImageFont.load_default()
 
-    def generate_script_and_subtitles(self, title: str, host_name: str, location: str) -> List[dict]:
+    def generate_script_and_subtitles(
+        self, title: str, host_name: str, location: str
+    ) -> List[dict]:
         """
         Uses OpenAI or a default creative script generation to create custom promo video segments.
         Each segment contains: image_index, text (subtitle), and duration.
@@ -34,6 +51,7 @@ class VideoGenerator:
         if self.openai_api_key:
             try:
                 from openai import OpenAI
+
                 client = OpenAI(api_key=self.openai_api_key)
                 prompt = (
                     f"Create a 15-second promotional video script for an Airbnb listing titled '{title}' in {location} hosted by {host_name}.\n"
@@ -44,21 +62,23 @@ class VideoGenerator:
                 response = client.chat.completions.create(
                     model="gpt-4o-mini",
                     messages=[{"role": "user", "content": prompt}],
-                    response_format={"type": "json_object"}
+                    response_format={"type": "json_object"},
                 )
                 data = json.loads(response.choices[0].message.content)
                 segments = data.get("segments", data.get("script", []))
                 if segments:
                     return segments
             except Exception as e:
-                print(f"Error calling OpenAI for video script, using default script: {e}")
+                print(
+                    f"Error calling OpenAI for video script, using default script: {e}"
+                )
 
         # High-quality dynamic Russian script segments
         return [
             {"text": f"Добро пожаловать в потрясающий {title}!", "duration": 4.0},
             {"text": f"Идеальное место для отдыха в {location}.", "duration": 3.5},
             {"text": f"Комфорт, стиль и незабываемые виды.", "duration": 3.5},
-            {"text": f"Бронируйте прямо сейчас у {host_name}!", "duration": 4.0}
+            {"text": f"Бронируйте прямо сейчас у {host_name}!", "duration": 4.0},
         ]
 
     def download_image(self, url: str, index: int) -> str:
@@ -85,14 +105,16 @@ class VideoGenerator:
         """
         try:
             path = f"uploads/audio/speech_{index}_{int(time.time())}.mp3"
-            tts = gTTS(text=text, lang='ru')
+            tts = gTTS(text=text, lang="ru")
             tts.save(path)
             return path
         except Exception as e:
             print(f"Error generating Speech: {e}")
             return ""
 
-    def create_text_image(self, text: str, width: int = 1080, height: int = 1920) -> Image.Image:
+    def create_text_image(
+        self, text: str, width: int = 1080, height: int = 1920
+    ) -> Image.Image:
         """
         Creates a transparent overlay image with beautifully styled Russian subtitles
         suitable for vertical 9:16 mobile videos.
@@ -100,15 +122,8 @@ class VideoGenerator:
         img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
         draw = ImageDraw.Draw(img)
 
-        # Load a default font or draw fallback
-        font_size = 56
-        try:
-            font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", font_size)
-        except:
-            try:
-                font = ImageFont.truetype("Arial", font_size)
-            except:
-                font = ImageFont.load_default()
+        # Use cached font to avoid repeated disk reads
+        font = VideoGenerator._font_cache or ImageFont.load_default()
 
         # Let's wrap the text nicely
         words = text.split()
@@ -132,28 +147,35 @@ class VideoGenerator:
         # Semi-transparent dark banner background for high readability
         draw.rectangle(
             [(40, banner_y), (width - 40, banner_y + banner_height)],
-            fill=(0, 0, 0, 180)
+            fill=(0, 0, 0, 180),
         )
 
         # Draw Text with beautiful shadow/border
         text_y = banner_y + 20
         for line in lines:
             # Simple text alignment using draw.text
-            text_x = int((width - len(line) * 28) / 2) # simplified centering
-            if text_x < 60: text_x = 60
+            text_x = int((width - len(line) * 28) / 2)  # simplified centering
+            if text_x < 60:
+                text_x = 60
 
             # Draw shadow
             draw.text((text_x + 3, text_y + 3), line, fill=(0, 0, 0, 255), font=font)
             # Draw white main text
-            draw.text((text_x, text_y), line, fill=(255, 235, 59, 255), font=font) # Beautiful Gold/Yellow
+            draw.text(
+                (text_x, text_y), line, fill=(255, 235, 59, 255), font=font
+            )  # Beautiful Gold/Yellow
             text_y += 75
 
         return img
 
-    def create_video_clip_from_image(self, image_path: str, duration: float, subtitle_text: str, index: int) -> ImageClip:
+    def create_video_clip_from_image(
+        self, image_path: str, duration: float, subtitle_text: str, index: int
+    ) -> ImageClip:
         """
-        Processes listing image, crops to vertical 9:16 aspect ratio, applies panning/zoom simulation,
-        adds custom styled Russian subtitles.
+        Processes listing image, crops to vertical 9:16 aspect ratio, pre-composites
+        styled Russian subtitles directly onto the image with Pillow (alpha_composite),
+        and loads into ImageClip using an in-memory NumPy RGB array. This avoids all
+        intermediate disk writes/reads and bypasses frame-by-frame MoviePy alpha blending.
         """
         target_w = 1080
         target_h = 1920
@@ -178,27 +200,38 @@ class VideoGenerator:
                     cropped = img.crop((0, offset, w, offset + new_h))
 
                 resized = cropped.resize((target_w, target_h), Image.Resampling.LANCZOS)
-                processed_img_path = f"uploads/images/processed_{index}_{int(time.time())}.png"
-                resized.save(processed_img_path)
 
-                # Base clip
-                base_clip = ImageClip(processed_img_path).with_duration(duration)
+                # Convert resized to RGBA to perform alpha composite
+                resized_rgba = resized.convert("RGBA")
 
-                # Generate subtitle overlay
+                # Generate subtitle overlay as transparent RGBA image
                 sub_img = self.create_text_image(subtitle_text, target_w, target_h)
-                sub_path = f"uploads/images/sub_{index}_{int(time.time())}.png"
-                sub_img.save(sub_path)
-                sub_clip = ImageClip(sub_path).with_duration(duration).with_position(("center", "center"))
 
-                # Combine image and subtitles
-                composite = CompositeVideoClip([base_clip, sub_clip], size=(target_w, target_h))
-                return composite
+                # Pre-composite the subtitle overlay directly onto the resized image
+                composited_rgba = Image.alpha_composite(resized_rgba, sub_img)
+
+                # Convert to RGB and then to numpy array for ImageClip
+                composited_rgb = composited_rgba.convert("RGB")
+                numpy_array = np.array(composited_rgb)
+
+                # Load directly from in-memory numpy array, avoiding any disk write/read
+                clip = ImageClip(numpy_array).with_duration(duration)
+                return clip
         except Exception as e:
             print(f"Error creating video clip from image: {e}")
             # Fallback color clip
-            return ColorClip(size=(target_w, target_h), color=(30, 30, 30), duration=duration)
+            return ColorClip(
+                size=(target_w, target_h), color=(30, 30, 30), duration=duration
+            )
 
-    def generate_promo_video(self, airbnb_id: str, title: str, host_name: str, location: str, image_urls_str: str) -> str:
+    def generate_promo_video(
+        self,
+        airbnb_id: str,
+        title: str,
+        host_name: str,
+        location: str,
+        image_urls_str: str,
+    ) -> str:
         """
         Full video production pipeline. Combines script writing, downloading images,
         TTS vocal generation, subtitle creation, and video synthesis using MoviePy.
@@ -214,28 +247,50 @@ class VideoGenerator:
                 "https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=800",
                 "https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?w=800",
                 "https://images.unsplash.com/photo-1493809842364-78817add7ffb?w=800",
-                "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=800"
+                "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=800",
             ]
 
         clips = []
         speech_clips = []
 
         try:
-            # Clean up/download files
+            # Concurrent image downloading using ThreadPoolExecutor for massive speedup
+            from concurrent.futures import ThreadPoolExecutor
+
+            download_targets = []
             for i, segment in enumerate(script):
                 img_url = image_urls[i % len(image_urls)]
-                local_img = self.download_image(img_url, i)
-                if not local_img:
-                    # Let's create a solid color background image
-                    local_img = f"uploads/images/solid_{i}.png"
+                download_targets.append((img_url, i))
+
+            def download_worker(target):
+                url, idx = target
+                local_path = self.download_image(url, idx)
+                if not local_path:
+                    # Fallback solid color image
+                    local_path = f"uploads/images/solid_{idx}.png"
                     img = Image.new("RGB", (1080, 1920), color=(18, 18, 18))
-                    img.save(local_img)
+                    img.save(local_path)
+                return idx, local_path
+
+            local_images = {}
+            max_workers = max(1, len(download_targets))
+            with ThreadPoolExecutor(max_workers=max_workers) as executor:
+                download_results = list(executor.map(download_worker, download_targets))
+
+            for idx, path in download_results:
+                local_images[idx] = path
+
+            # Generate video segments using downloaded files
+            for i, segment in enumerate(script):
+                local_img = local_images[i]
 
                 segment_duration = segment.get("duration", 3.5)
                 sub_text = segment.get("text", "")
 
                 # Create the Video Clip with subtitles
-                clip = self.create_video_clip_from_image(local_img, segment_duration, sub_text, i)
+                clip = self.create_video_clip_from_image(
+                    local_img, segment_duration, sub_text, i
+                )
 
                 # Generate Speech TTS
                 speech_path = self.generate_speech(sub_text, i)
@@ -246,7 +301,9 @@ class VideoGenerator:
                         if speech_clip.duration > segment_duration:
                             segment_duration = speech_clip.duration + 0.5
                             clip = clip.with_duration(segment_duration)
-                        speech_clips.append(speech_clip.with_start(sum(c.duration for c in clips)))
+                        speech_clips.append(
+                            speech_clip.with_start(sum(c.duration for c in clips))
+                        )
                     except Exception as audio_err:
                         print(f"Error loading speech audio: {audio_err}")
 
@@ -258,6 +315,7 @@ class VideoGenerator:
             # Set speech audio tracks
             if speech_clips:
                 from moviepy.audio.AudioClip import CompositeAudioClip
+
                 composite_audio = CompositeAudioClip(speech_clips)
                 final_video_clip = final_video_clip.with_audio(composite_audio)
 
@@ -267,11 +325,7 @@ class VideoGenerator:
 
             # Write video file using optimized settings for mobile/web
             final_video_clip.write_videofile(
-                output_filepath,
-                fps=24,
-                codec="libx264",
-                audio_codec="aac",
-                logger=None
+                output_filepath, fps=24, codec="libx264", audio_codec="aac", logger=None
             )
 
             # Close all resources to prevent locking
@@ -288,8 +342,11 @@ class VideoGenerator:
             print(f"Failed to generate promo video: {e}")
             return ""
 
+
 if __name__ == "__main__":
     vg = VideoGenerator()
     test_img = "https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=800"
-    path = vg.generate_promo_video("test_id", "Уютный лофт в Майами", "Екатерина", "Майами", test_img)
+    path = vg.generate_promo_video(
+        "test_id", "Уютный лофт в Майами", "Екатерина", "Майами", test_img
+    )
     print(f"Test compilation path: {path}")
